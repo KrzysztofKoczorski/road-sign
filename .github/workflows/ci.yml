@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install API and AI test dependencies
+        run: python -m pip install -e "./apps/api[dev]" -e "./packages/ai-engine[dev]"
+      - name: Lint
+        run: ruff check apps/api packages/ai-engine
+      - name: API smoke tests
+        working-directory: apps/api
+        run: python -m pytest
+      - name: AI smoke tests
+        working-directory: packages/ai-engine
+        run: python -m pytest
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Check Expo dependencies
+        run: npx expo install --check
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose configuration
+        run: docker compose config --quiet
