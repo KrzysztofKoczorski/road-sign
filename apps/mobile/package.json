@@ -1,0 +1,26 @@
+{
+  "name": "roadsign-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "prebuild": "expo prebuild --platform android"
+  },
+  "dependencies": {
+    "expo": "~54.0.38",
+    "expo-dev-client": "~6.0.21",
+    "react": "19.1.0",
+    "react-native": "0.81.5"
+  },
+  "devDependencies": {
+    "@types/react": "~19.1.10",
+    "@types/node": "^22.0.0",
+    "typescript": "~5.9.2"
+  },
+  "engines": {
+    "node": ">=22.13.0 <23"
+  }
+}

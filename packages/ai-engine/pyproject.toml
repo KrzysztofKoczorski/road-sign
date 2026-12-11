@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roadsign-ai"
+version = "0.1.0"
+description = "Research and model preparation for RoadSign Edge Inventory"
+requires-python = ">=3.11,<3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "ruff>=0.9,<1"]
+# Optional research stack; review licenses before installing or distributing.
+vision = ["opencv-python>=4.10,<5", "ultralytics>=8.3,<9", "onnx>=1.16,<2", "onnxruntime>=1.19,<2"]
+
+[project.scripts]
+roadsign-ai = "roadsign_ai.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

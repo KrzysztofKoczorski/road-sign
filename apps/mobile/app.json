@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "RoadSign Edge Inventory",
+    "slug": "roadsign-edge-inventory",
+    "version": "0.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "platforms": [
+      "android"
+    ],
+    "android": {
+      "package": "pl.roadsign.inventory"
+    },
+    "plugins": [
+      "expo-dev-client"
+    ]
+  }
+}
