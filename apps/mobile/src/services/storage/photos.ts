@@ -29,3 +29,12 @@ export async function pickPhoto(): Promise<string|undefined> {
   const target=photoFile(reference);
   try {input.copy(target);return reference;} catch(e) {if(target.exists) target.delete();throw e;}
 }
+
+export function saveCapture(uri:string):string {
+  const input=new File(uri);
+  if(!input.exists||!input.size||input.size>15*1024*1024)throw new Error('Nieprawidłowy rozmiar zdjęcia detekcji');
+  directory().create({intermediates:true,idempotent:true});
+  const reference=Date.now()+'-'+Math.random().toString(36).slice(2)+'.jpg';
+  const target=photoFile(reference);
+  try{input.copy(target);return reference;}catch(e){if(target.exists)target.delete();throw e;}
+}

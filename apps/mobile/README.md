@@ -84,3 +84,5 @@ Testy Node obejmują rzeczywisty schemat i operacje SQL przez node:sqlite, lecz 
 ## Etap 4 — kamera i GPS (w toku)
 
 Tryb LIVE ma rzeczywisty podgląd kamery i lokalizację na pierwszym planie, bez sztucznych obserwacji. Wymaga przebudowania development builda (`npm install`, `npm run android`). Pozostałe historyczne sekcje dokumentują poprzednie etapy. Model i inferencja nadal wymagają dostarczenia i weryfikacji. Patrz [integracja AI](docs/EDGE_AI.md).
+
+Dodano kandydat ONNX i schemat v2. Szczegóły kontraktu i instalacji modelu w docs/EDGE_AI.md. Nie zweryfikowano modelu ani natywnego runtime'u na Androidzie.

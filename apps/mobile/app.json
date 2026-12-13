@@ -53,7 +53,8 @@
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false
         }
-      ]
+      ],
+      "onnxruntime-react-native"
     ],
     "scheme": "roadsign",
     "icon": "./assets/images/icon.png"

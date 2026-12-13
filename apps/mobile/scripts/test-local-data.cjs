@@ -63,7 +63,7 @@ test('database lifecycle: migrations, seeds once, persistence, recovery, reset',
  const {initializeInventory,persistInventory,loadInventory}=load('data/database/database.ts');
  const {migrate}=load('data/database/migrations.ts');
  const {db,state}=await initializeInventory();
- await migrate(db);assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,1);
+ await migrate(db);assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,2);
  assert.equal(state.sessions.length,3);assert.equal(allObservations(state.sessions).length,24);
  let next=inventoryReducer(state,{type:'start',name:'Test',now:Date.now()});await persistInventory(db,state,next,false);
  for(let i=0;i<5;i++){

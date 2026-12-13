@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { schema, schemaVersion } from './schema';
+import { schema, schemaVersion, migration2 } from './schema';
 
 export async function migrate(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
@@ -11,4 +11,5 @@ export async function migrate(db: SQLiteDatabase) {
       await db.execAsync('PRAGMA user_version = 1');
     });
   }
+  if(current<2)await db.withTransactionAsync(async()=>{await db.execAsync(migration2);await db.execAsync('PRAGMA user_version = 2');});
 }

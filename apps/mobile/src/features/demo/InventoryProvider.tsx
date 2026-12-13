@@ -8,7 +8,7 @@ import { removePhoto } from '../../services/storage/photos';
 import { allObservations, currentSession, emptyState, inventoryReducer, type Action, type InventoryState } from './model';
 import { colors } from '../../theme';
 
-const InventoryContext = createContext<{state:InventoryState;dispatch:(action:Action)=>Promise<boolean>;schemaVersion:number;busy:boolean} | null>(null);
+const InventoryContext = createContext<{state:InventoryState;dispatch:(action:Action,guard?:()=>boolean)=>Promise<boolean>;schemaVersion:number;busy:boolean} | null>(null);
 export function InventoryProvider({children}: {children: ReactNode}) {
   const [state,setState]=useState<InventoryState>(emptyState);
   const latest=useRef(state);
@@ -30,14 +30,14 @@ export function InventoryProvider({children}: {children: ReactNode}) {
     } catch(e) {console.error('SQLite initialization',e);setError(true);}
   },[]);
   useEffect(()=>{void boot();},[boot]);
-  const dispatch=useCallback((action:Action):Promise<boolean>=>{
+  const dispatch=useCallback((action:Action,guard?:()=>boolean):Promise<boolean>=>{
     // A user operation may follow an in-flight tick, but duplicate user mutations are blocked.
-    const automatic=action.type==='tick'||action.type==='live-distance';
+    const automatic=action.type==='tick'||action.type==='live-distance'||action.type==='live-observation';
     if(!usable.current || (automatic ? pending.current>0 : userPending.current)) return Promise.resolve(false);
     pending.current++;
     if(!automatic){userPending.current=true;setBusy(true);}
     const operation=queue.current.then(async()=>{
-      if(!db.current||!usable.current) return false;
+      if(!db.current||!usable.current||(guard&&!guard())) return false;
       if(automatic && AppState.currentState!=='active')return false;
       const previous=latest.current;
       const next=inventoryReducer(previous,action);

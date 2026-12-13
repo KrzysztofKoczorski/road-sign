@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "name": "SZABLON — nie jest modelem",
+  "version": "REPLACE",
+  "format": "onnx",
+  "runtime": "onnxruntime-react-native",
+  "sizeBytes": 0,
+  "license": "REPLACE",
+  "input": {
+    "name": "REPLACE",
+    "width": 320,
+    "height": 320,
+    "layout": "NCHW",
+    "dtype": "float32",
+    "color": "RGB",
+    "normalization": "zero-one",
+    "resize": "stretch"
+  },
+  "output": {
+    "name": "REPLACE",
+    "format": "xyxy-score-class",
+    "coordinates": "pixels",
+    "nms": true
+  },
+  "confidenceThreshold": 0.5,
+  "iouThreshold": 0.45,
+  "classes": []
+}
