@@ -1,6 +1,6 @@
 # RoadSign — aplikacja mobilna (Android)
 
-Expo SDK 54, React Native 0.81.5, TypeScript strict, Expo Router, Paper i Lucide. Etap 3 to lokalny rejestr demonstracyjny, nie działający detektor AI. Aplikacja nie wymaga API, bazy ani modelu. Patrz [roadmapa](ROADMAP.md).
+Expo SDK 54, React Native 0.81.5, TypeScript strict, Expo Router, Paper i Lucide. Etap 4 rozwija lokalny rejestr o kamerę, GPS i kandydat integracji ONNX. Brak zweryfikowanego modelu oraz testu natywnego. Aplikacja nie wymaga API, bazy ani modelu. Patrz [roadmapa](ROADMAP.md).
 
 ## Wymagania i pierwsze uruchomienie
 
@@ -17,7 +17,7 @@ npm run expo:config
 npm run android:bundle
 ```
 
-Po udanej instalacji dołącz package-lock.json do commita. Kolejne instalacje wykonuj `npm ci`. Nie używaj `--force` ani `--legacy-peer-deps` do maskowania konfliktów. Jeżeli zależności zmienią się po `expo install --fix`, ponów wszystkie kontrole.
+Lockfile jest wersjonowany; do odtwarzalnych instalacji używaj `npm ci`. Nie używaj `--force` ani `--legacy-peer-deps` do maskowania konfliktów. Jeżeli zależności zmienią się po `expo install --fix`, ponów wszystkie kontrole.
 
 ## Telefon Android (USB) lub emulator
 
@@ -55,7 +55,7 @@ Profile EAS są w eas.json. Jeżeli zespół zdecyduje się na EAS, skonfiguruj 
 - `src/services/api`, `src/hooks` — opcjonalny health check.
 - `assets/images` — ikona oraz splash.
 
-Brak rzeczywistej kamery, GPS, AI i synchronizacji: zostaną wdrożone w kolejnych etapach. Sesje i obserwacje są zapisywane lokalnie w SQLite. Natywne katalogi android/ios są generowane i nie są wersjonowane.
+Kamera, GPS i kandydat pipeline ONNX są w etapie 4; rzeczywista detekcja wymaga modelu. Synchronizacja należy do etapu 5. Sesje i obserwacje są zapisywane lokalnie w SQLite. Natywne katalogi android/ios są generowane i nie są wersjonowane.
 
 Dokumentacja Expo: https://docs.expo.dev/router/installation/ · https://docs.expo.dev/develop/development-builds/introduction/ · https://docs.expo.dev/build/eas-json/
 
@@ -71,7 +71,7 @@ Testy logiki i API: npm test. Przed merge wymagane są lockfile, npm ci, typeche
 
 ## Etap 3 — trwałe dane lokalne
 
-W katalogu apps/mobile uruchom `npm install`, `npx expo install --check` i `npm run android` (na emulatorze lub podłączonym telefonie z debugowaniem USB). Nowe moduły natywne wymagają przebudowania development builda; sam restart Metro nie wystarczy. Następnie `npm start`. API może pozostać nieskonfigurowane. Przed review wygeneruj i zweryfikuj package-lock.json oraz npm ci; master nie zawierał lockfile.
+W katalogu apps/mobile uruchom `npm install`, `npx expo install --check` i `npm run android` (na emulatorze lub podłączonym telefonie z debugowaniem USB). Nowe moduły natywne wymagają przebudowania development builda; sam restart Metro nie wystarczy. Następnie `npm start`. API może pozostać nieskonfigurowane. Historycznie na etapie 3 master nie zawierał lockfile; etap 4 dołącza plik wygenerowany w CI.
 
 SQLite (`roadsign.db`), schemat 1: driving_sessions, traffic_sign_observations (FK CASCADE), app_metadata, indeksy wyszukiwania i unikalny indeks aktywnej/wstrzymanej sesji. Migracje z PRAGMA user_version, transakcje, WAL i klucze obce. Repozytoria mapują wiersze na istniejące modele. Provider szereguje mutacje użytkownika po trwającym ticku i aktualizuje UI po zatwierdzeniu transakcji; zapisuje czas/dystans co sekundę. W razie nagłego zatrzymania może zostać utracona ostatnia niezapisana sekunda (lub więcej przy opóźnieniu zapisu). Po restarcie aktywna sesja jest wstrzymywana; czas nie jest naliczany podczas nieobecności procesu. Seedy 3/24 są inicjalizowane raz; reset usuwa tylko sesje demonstracyjne bez danych rzeczywistych.
 

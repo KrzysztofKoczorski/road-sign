@@ -18,11 +18,13 @@ export function SessionsScreen() {
   const {state} = useInventory();
   const [query,setQuery] = useState('');
   const [status,setStatus] = useState<SessionStatus>();
-  const items = filterSessions(state.sessions,query,status);
+  const [mode,setMode]=useState<'demo'|'live'>();
+  const items = filterSessions(state.sessions.filter(s=>!mode||s.mode===mode),query,status);
   const active = currentSession(state);
   return <ScreenContainer tab><ScreenHeader title="Przejazdy" subtitle="Historia sesji DEMO i LIVE"/>
     <AppButton label={active?'Wróć do sesji':'Nowy przejazd'} onPress={()=>router.push(active?'/active-session':'/session-setup')}/>
     <Searchbar placeholder="Szukaj przejazdu" value={query} onChangeText={setQuery}/>
+    <FilterChips<'demo'|'live'> options={[{value:'demo',label:'DEMO'},{value:'live',label:'LIVE'}]} value={mode} onChange={setMode}/>
     <FilterChips options={(Object.keys(sessionLabels) as SessionStatus[]).map(value=>({value,label:sessionLabels[value]}))} value={status} onChange={setStatus}/>
     <Text style={{color:colors.muted}}>Wyniki: {items.length}</Text>
     <AppCard>{items.length?items.map(s=><SessionRow key={s.id} session={s} onPress={()=>router.push({pathname:'/session-details',params:{id:s.id}})}/>):<EmptyState title="Brak przejazdów" description="Rozpocznij sesję lub zmień filtry." icon={<Route color={colors.muted} size={32}/>}/>}</AppCard>

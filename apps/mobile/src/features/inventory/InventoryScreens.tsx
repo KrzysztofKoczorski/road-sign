@@ -19,14 +19,16 @@ export function InventoryScreen() {
   const [query,setQuery]=useState('');
   const [category,setCategory]=useState<SignCategory>();
   const [status,setStatus]=useState<VerificationStatus>();
-  const items=filterObservations(allObservations(state.sessions),query,category,status);
+  const [source,setSource]=useState<'simulation'|'edge-ai'>();
+  const items=filterObservations(allObservations(state.sessions).filter(o=>!source||o.source===source),query,category,status);
   return <SafeAreaView style={styles.screen} edges={['top','left','right']}><FlatList
     data={items} keyExtractor={o=>o.id} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
     ListHeaderComponent={<View style={styles.header}><ScreenHeader title="Rejestr znaków" subtitle="Lokalne obserwacje · offline"/>
       <Searchbar placeholder="Kod lub nazwa znaku" value={query} onChangeText={setQuery}/>
+      <Text variant="labelMedium" style={styles.muted}>Źródło</Text><FilterChips<'simulation'|'edge-ai'> options={[{value:'simulation',label:'DEMO'},{value:'edge-ai',label:'LIVE'}]} value={source} onChange={setSource}/>
       <Text variant="labelMedium" style={styles.muted}>Kategoria</Text><FilterChips options={(Object.keys(categories) as SignCategory[]).map(value=>({value,label:categories[value]}))} value={category} onChange={setCategory}/>
       <Text variant="labelMedium" style={styles.muted}>Weryfikacja</Text><FilterChips options={(Object.keys(verificationLabels) as VerificationStatus[]).map(value=>({value,label:verificationLabels[value]}))} value={status} onChange={setStatus}/>
-      <View style={styles.row}><Text>Wyniki: {items.length}</Text><AppButton label="Wyczyść filtry" secondary onPress={()=>{setQuery('');setCategory(undefined);setStatus(undefined);}}/></View><AppButton label="Eksport wyników CSV" onPress={()=>confirmCsv(items,state.sessions)}/><AppButton secondary label="Eksport wszystkich CSV" onPress={()=>confirmCsv(allObservations(state.sessions),state.sessions)}/></View>}
+      <View style={styles.row}><Text>Wyniki: {items.length}</Text><AppButton label="Wyczyść filtry" secondary onPress={()=>{setQuery('');setCategory(undefined);setStatus(undefined);setSource(undefined);}}/></View><AppButton label="Eksport wyników CSV" onPress={()=>confirmCsv(items,state.sessions)}/><AppButton secondary label="Eksport wszystkich CSV" onPress={()=>confirmCsv(allObservations(state.sessions),state.sessions)}/></View>}
     renderItem={({item})=><AppCard><ObservationRow observation={item} onPress={()=>router.push({pathname:'/sign-details',params:{id:item.id}})}/></AppCard>}
     ListEmptyComponent={<EmptyState title="Brak obserwacji" description="Rozpocznij demonstrację lub wyczyść filtry." icon={<ScanLine color={colors.muted} size={32}/>}/>}
   /></SafeAreaView>;
@@ -60,7 +62,7 @@ export function SignDetailsScreen() {
       {session&&<AppCard><Text variant="titleMedium">Powiązany przejazd</Text><Text>{session.name}</Text><AppButton label="Szczegóły przejazdu" secondary onPress={()=>router.push({pathname:'/session-details',params:{id:session.id}})}/></AppCard>}
       <AppCard><Text variant="titleMedium">Notatki i zdjęcie</Text><Text>{o.notes||'Brak notatek'}</Text><Text>Aktualizacja: {formatDate(o.updatedAt)}</Text>
       {o.imageSource&&<Text>Zdjęcie: {o.imageSource==='camera'?'Klatka detekcji':'Dodane ręcznie'}</Text>}{uri&&!imageError?<Image source={{uri}} style={{width:'100%',height:220,borderRadius:8}} resizeMode="contain" onError={()=>setImageError(true)}/>:<Text>{o.imageReference?'Plik zdjęcia niedostępny':'Brak zdjęcia'}</Text>}
-      <Text style={styles.muted}>Zdjęcie dodane ręcznie z galerii, nie jest dowodem detekcji AI.</Text>
+      <Text style={styles.muted}>{o.imageSource==='camera'?'Zdjęcie pochodzi z klatki wykorzystanej do detekcji.':'Zdjęcie z galerii nie jest dowodem detekcji AI.'}</Text>
       <AppButton label={o.imageReference?'Zmień zdjęcie':'Dodaj zdjęcie'} disabled={photoBusy||busy} onPress={()=>void changePhoto()}/>
       {!!o.imageReference&&<AppButton secondary label="Usuń zdjęcie" disabled={photoBusy||busy} onPress={()=>Alert.alert('Usunąć zdjęcie?','Powiązany plik zostanie usunięty.',[{text:'Anuluj',style:'cancel'},{text:'Usuń',style:'destructive',onPress:()=>void dispatch({type:'photo',id:o.id})}])}/>}
       </AppCard>
