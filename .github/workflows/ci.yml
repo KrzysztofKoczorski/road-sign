@@ -48,6 +48,19 @@ jobs:
         run: npm run typecheck
       - name: Check Expo dependencies
         run: npx expo install --check
+      - name: Mobile tests
+        run: npm test
+      - name: Expo configuration
+        run: npm run expo:config
+      - name: Android bundle
+        run: npm run android:bundle
+      - name: Dependency lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-package-lock
+          path: apps/mobile/package-lock.json
+          if-no-files-found: warn
 
   compose:
     runs-on: ubuntu-latest

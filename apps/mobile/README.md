@@ -1,6 +1,6 @@
 # RoadSign — aplikacja mobilna (Android)
 
-Expo SDK 54, React Native 0.81.5, TypeScript strict, Expo Router, Paper i Lucide. Etap 2 to interaktywny prototyp demonstracyjny, nie działający detektor AI. Aplikacja nie wymaga API, bazy ani modelu. Patrz [roadmapa](ROADMAP.md).
+Expo SDK 54, React Native 0.81.5, TypeScript strict, Expo Router, Paper i Lucide. Etap 3 to lokalny rejestr demonstracyjny, nie działający detektor AI. Aplikacja nie wymaga API, bazy ani modelu. Patrz [roadmapa](ROADMAP.md).
 
 ## Wymagania i pierwsze uruchomienie
 
@@ -55,7 +55,7 @@ Profile EAS są w eas.json. Jeżeli zespół zdecyduje się na EAS, skonfiguruj 
 - `src/services/api`, `src/hooks` — opcjonalny health check.
 - `assets/images` — ikona oraz splash.
 
-Brak rzeczywistej kamery, GPS, SQLite, AI i synchronizacji: zostaną wdrożone w kolejnych etapach. Sesje demonstracyjne zapisują wyniki wyłącznie w pamięci procesu. Natywne katalogi android/ios są generowane i nie są wersjonowane.
+Brak rzeczywistej kamery, GPS, AI i synchronizacji: zostaną wdrożone w kolejnych etapach. Sesje i obserwacje są zapisywane lokalnie w SQLite. Natywne katalogi android/ios są generowane i nie są wersjonowane.
 
 Dokumentacja Expo: https://docs.expo.dev/router/installation/ · https://docs.expo.dev/develop/development-builds/introduction/ · https://docs.expo.dev/build/eas-json/
 
@@ -68,3 +68,15 @@ Wszystkie wyniki, współrzędne, dystans, pewność oraz obraz drogi są symulo
 Model: DrivingSession (status, tryb, daty ISO UTC, czas w sekundach, dystans w km, obserwacje); TrafficSignObservation (ID, ID sesji, kod, nazwa, kategoria, pewność 0–1, data, współrzędne, weryfikacja, źródło, opcjonalna wartość i referencja obrazu). React Context i reducer w src/features/demo współdzielą stan, czyste funkcje obliczają statystyki i filtry. Timer działa na poziomie głównym aplikacji. Nie dodano zależności. Pełne zamknięcie i ponowne uruchomienie procesu usuwa zmiany i przywraca seed. SQLite, repozytoria, zdjęcia, edycja i CSV: etap 3.
 
 Testy logiki i API: npm test. Przed merge wymagane są lockfile, npm ci, typecheck, kontrole Expo, bundle Android i w miarę możliwości scenariusz na urządzeniu. Nie zatwierdzać pełnej gotowości na podstawie samego przeglądu kodu.
+
+## Etap 3 — trwałe dane lokalne
+
+W katalogu apps/mobile uruchom `npm install`, `npx expo install --check` i `npm run android` (na emulatorze lub podłączonym telefonie z debugowaniem USB). Nowe moduły natywne wymagają przebudowania development builda; sam restart Metro nie wystarczy. Następnie `npm start`. API może pozostać nieskonfigurowane. Przed review wygeneruj i zweryfikuj package-lock.json oraz npm ci; master nie zawierał lockfile.
+
+SQLite (`roadsign.db`), schemat 1: driving_sessions, traffic_sign_observations (FK CASCADE), app_metadata, indeksy wyszukiwania i unikalny indeks aktywnej/wstrzymanej sesji. Migracje z PRAGMA user_version, transakcje, WAL i klucze obce. Repozytoria mapują wiersze na istniejące modele. Provider szereguje mutacje użytkownika po trwającym ticku i aktualizuje UI po zatwierdzeniu transakcji; zapisuje czas/dystans co sekundę. W razie nagłego zatrzymania może zostać utracona ostatnia niezapisana sekunda (lub więcej przy opóźnieniu zapisu). Po restarcie aktywna sesja jest wstrzymywana; czas nie jest naliczany podczas nieobecności procesu. Seedy 3/24 są inicjalizowane raz; reset usuwa tylko sesje demonstracyjne bez danych rzeczywistych.
+
+W szczegółach obserwacji można zmienić klasę, wartość B-33, status, współrzędne i notatki. Pewność źródłowa pozostaje niezmienna. Zdjęcia JPEG/PNG/WebP do 15 MB z galerii są kopiowane do documents/roadsign/observations; baza przechowuje nazwę pliku. Zastąpienie usuwa poprzedni plik po zatwierdzeniu zapisu. Brak pliku jest sygnalizowany; nieudane sprzątanie jest logowane.
+
+CSV: rejestr (wszystkie lub filtrowane), szczegóły przejazdu i ustawienia. UTF-8 BOM, średnik, CRLF, daty ISO, liczby z kropką, pola tekstowe zabezpieczone przed formułami; has_photo oznacza dostępność pliku, bez lokalnych ścieżek. Udostępnianie przez system. Odinstalowanie aplikacji lub wyczyszczenie jej danych może bezpowrotnie usunąć lokalne sesje i zdjęcia.
+
+Testy Node obejmują rzeczywisty schemat i operacje SQL przez node:sqlite, lecz nie testują natywnego mostka Expo. Weryfikacja wymaga uruchomienia npm ci, typecheck, npm test, expo:check, expo:config i android:bundle oraz smoke testu na Androidzie: restart, odzyskanie sesji, edycja, galeria, CSV i reset. Kamera, GPS i rzeczywista inferencja pozostają poza zakresem.

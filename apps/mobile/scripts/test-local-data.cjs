@@ -1,0 +1,81 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const fs=require('node:fs');
+const path=require('node:path');
+const ts=require('typescript');
+const {DatabaseSync}=require('node:sqlite');
+const cache=new Map();
+// Adapter runs actual SQLite SQL on Node, not Expo's native bridge.
+let nativeDb;
+function openTestDb(){
+ const sql=new DatabaseSync(':memory:');
+ nativeDb={
+  execAsync:async q=>sql.exec(q),
+  getFirstAsync:async(q,...p)=>sql.prepare(q).get(...p)??null,
+  getAllAsync:async(q,...p)=>sql.prepare(q).all(...p),
+  runAsync:async(q,...p)=>sql.prepare(q).run(...p),
+  withTransactionAsync:async f=>{sql.exec('BEGIN');try{await f();sql.exec('COMMIT');}catch(e){sql.exec('ROLLBACK');throw e;}},
+  closeAsync:async()=>sql.close()
+ };
+ return nativeDb;
+}
+function load(file){
+  file=path.resolve(__dirname,'../src',file);
+  if(cache.has(file))return cache.get(file);
+  const mod={exports:{}};
+  cache.set(file,mod.exports);
+  const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  new Function('exports','require','module',js)(mod.exports,p=>p.startsWith('.')?load(path.resolve(path.dirname(file),p+'.ts')):p==='expo-sqlite'?{openDatabaseAsync:async()=>nativeDb??openTestDb()}:require(p),mod);
+  return mod.exports;
+}
+const {schema}=load('data/database/schema.ts');
+const {seedState,inventoryReducer,allObservations}=load('features/demo/model.ts');
+const {validateEdit}=load('features/inventory/validation.ts');
+const {csvCell,inventoryCsv}=load('services/export/csv.ts');
+test('real SQLite schema: constraints, unique active session, cascade',()=>{
+ const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON;'+schema);
+ const insert=db.prepare("INSERT INTO driving_sessions VALUES (?,?, 'demo','active',?,NULL,0,0,?,?)");
+ insert.run('one','A','2026','2026','2026');assert.throws(()=>insert.run('two','B','2026','2026','2026'));
+ const add=db.prepare("INSERT INTO traffic_sign_observations (id,session_id,sign_code,sign_name,category,confidence,detected_at,verification_status,source,created_at,updated_at) VALUES (?,?,'A-7','test','warning',0.9,'2026','pending','simulation','2026','2026')");
+ add.run('o','one');assert.throws(()=>add.run('bad','missing'));db.exec("DELETE FROM driving_sessions WHERE id='one'");assert.equal(db.prepare('SELECT count(*) AS n FROM traffic_sign_observations').get().n,0);db.close();
+});
+test('coordinates: empty, comma, zero, range and pair',()=>{
+ const e=validateEdit('B-33','60','0','18,5','test','confirmed');assert.equal(e.latitude,0);assert.equal(e.longitude,18.5);assert.equal(e.value,60);
+ assert.equal(validateEdit('A-7','','','','','pending').latitude,null);
+ for(const args of [['91','1'],['1',''],['abc','1']])assert.throws(()=>validateEdit('A-7','',...args,'','pending'));
+ assert.throws(()=>validateEdit('B-33','999','','','','pending'));
+});
+test('CSV formula injection, escaping, BOM, numeric negative and empty',()=>{
+ assert.equal(csvCell(' =1+1'),'"\' =1+1"');assert.equal(csvCell(-12),'"-12"');assert.equal(csvCell(null),'');assert.equal(csvCell('a;"b"\nc'),'"a;""b""\nc"');
+ const s=seedState(0);const csv=inventoryCsv(allObservations(s.sessions),s.sessions,()=>false);
+ assert.ok(csv.startsWith('\uFEFFobservation_id;'));assert.ok(csv.includes('Gdańsk'));assert.equal(csv.split('\r\n').length,26);
+});
+test('edit and reset retain live sessions and source',()=>{
+ const s=seedState(0);const o=s.sessions[0].observations[0];
+ const edited=inventoryReducer(s,{type:'edit',id:o.id,changes:validateEdit('B-33','60','','','test','confirmed')});
+ assert.equal(edited.sessions[0].observations[0].source,'simulation');assert.equal(edited.sessions[0].observations[0].corrected,true);
+ const live={...s.sessions[0],id:'live',mode:'live',observations:[]};
+ const reset=inventoryReducer({...s,sessions:[...s.sessions,live]},{type:'reset',empty:true,now:0});
+ assert.deepEqual(reset.sessions,[live]);
+});
+
+test('database lifecycle: migrations, seeds once, persistence, recovery, reset',async()=>{
+ const {initializeInventory,persistInventory,loadInventory}=load('data/database/database.ts');
+ const {migrate}=load('data/database/migrations.ts');
+ const {db,state}=await initializeInventory();
+ await migrate(db);assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,1);
+ assert.equal(state.sessions.length,3);assert.equal(allObservations(state.sessions).length,24);
+ let next=inventoryReducer(state,{type:'start',name:'Test',now:Date.now()});await persistInventory(db,state,next,false);
+ for(let i=0;i<5;i++){
+   const tick=inventoryReducer(next,{type:'tick',now:Date.now()+i});await persistInventory(db,next,tick,false);next=tick;
+ }
+ let loaded=await loadInventory(db);assert.equal(loaded.sessions.find(s=>s.status==='active').observations.length,1);
+ loaded=(await initializeInventory()).state;const paused=loaded.sessions.find(s=>s.status==='paused');assert.ok(paused);assert.equal(paused.duration,5);
+ const ended=inventoryReducer(loaded,{type:'finish',id:paused.id,now:Date.now()});await persistInventory(db,loaded,ended,false);
+ const observation=ended.sessions.find(s=>s.id===paused.id).observations[0];
+ const verified=inventoryReducer(ended,{type:'verify',id:observation.id,status:'confirmed'});await persistInventory(db,ended,verified,false);
+ assert.equal((await loadInventory(db)).sessions.find(s=>s.id===paused.id).observations[0].verificationStatus,'confirmed');
+ const reset=inventoryReducer(verified,{type:'reset',empty:true,now:Date.now()});await persistInventory(db,verified,reset,true);
+ assert.equal((await initializeInventory()).state.sessions.length,0);
+ await db.closeAsync();nativeDb=undefined;
+});

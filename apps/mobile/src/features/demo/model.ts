@@ -6,13 +6,13 @@ export type SignCategory = 'warning' | 'prohibition' | 'mandatory' | 'informatio
 export interface SignDefinition { code: string; name: string; category: SignCategory; value?: number }
 export interface TrafficSignObservation {
   id: string; sessionId: string; signCode: string; signName: string; category: SignCategory;
-  confidence: number; detectedAt: string; latitude: number; longitude: number;
-  verificationStatus: VerificationStatus; source: ObservationSource; imageReference?: string; value?: number;
+  confidence: number; detectedAt: string; latitude: number | null; longitude: number | null;
+  verificationStatus: VerificationStatus; source: ObservationSource; imageReference?: string; value?: number; notes?: string; createdAt: string; updatedAt: string; corrected?: boolean;
 }
 export interface DrivingSession {
   id: string; name: string; mode: SessionMode; status: SessionStatus;
   startedAt: string; finishedAt: string | null; duration: number; distance: number;
-  observations: TrafficSignObservation[];
+  observations: TrafficSignObservation[]; createdAt: string; updatedAt: string;
 }
 export interface InventoryState { sessions: DrivingSession[]; nextId: number }
 export const signs: readonly SignDefinition[] = [
@@ -40,7 +40,7 @@ function observation(sessionId: string, index: number, now: number): TrafficSign
   const sign = signs[index % signs.length]!;
   return { id: sessionId + '-obs-' + index, sessionId, signCode: sign.code, signName: sign.name,
     category: sign.category, value: sign.value, confidence: (89 + (index * 7) % 11) / 100,
-    detectedAt: new Date(now).toISOString(), latitude: 54.352 + index * 0.0006,
+    detectedAt: new Date(now).toISOString(), createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(), latitude: 54.352 + index * 0.0006,
     longitude: 18.646 + index * 0.0008, verificationStatus: 'pending', source: 'simulation' };
 }
 export function seedState(now = Date.now()): InventoryState {
@@ -48,31 +48,43 @@ export function seedState(now = Date.now()): InventoryState {
     const start = now - n * 86400000;
     return { id: 'seed-' + n, name: ['Gdańsk – Śródmieście','Gdańsk – Wrzeszcz','Gdańsk – Oliwa'][n-1]!,
       mode: 'demo', status: 'completed', startedAt: new Date(start).toISOString(),
-      finishedAt: new Date(start + 300000).toISOString(), duration: 300, distance: 3.75,
+      finishedAt: new Date(start + 300000).toISOString(), createdAt: new Date(start).toISOString(), updatedAt: new Date(start + 300000).toISOString(), duration: 300, distance: 3.75,
       observations: Array.from({length: 8}, (_,i) => ({...observation('seed-' + n,i,start + (i+1)*5000),
         verificationStatus: i % 4 === 0 ? 'rejected' : i % 3 === 0 ? 'confirmed' : 'pending'})) };
   });
   return { sessions, nextId: 1 };
 }
+export type ObservationEdit = Pick<TrafficSignObservation, 'signCode' | 'signName' | 'category' | 'value' | 'latitude' | 'longitude' | 'notes' | 'verificationStatus'>;
+export const isDemoSession = (s: DrivingSession) => s.mode === 'demo' && s.observations.every(o => o.source === 'simulation');
 export type Action =
   | { type: 'start'; name: string; now: number }
   | { type: 'tick'; now: number }
   | { type: 'pause' | 'resume' | 'finish' | 'cancel'; id: string; now: number }
   | { type: 'verify'; id: string; status: VerificationStatus }
+  | { type: 'edit'; id: string; changes: ObservationEdit }
+  | { type: 'photo'; id: string; reference?: string }
   | { type: 'reset'; empty: boolean; now: number };
 export function inventoryReducer(state: InventoryState, action: Action): InventoryState {
   const active = currentSession(state);
   if (action.type === 'start') {
     if (active) return state;
-    const session: DrivingSession = { id: 'demo-' + action.now + '-' + state.nextId,
+    let nextId=state.nextId;
+    while(state.sessions.some(s=>s.id==='demo-'+action.now+'-'+nextId))nextId++;
+    const session: DrivingSession = { id: 'demo-' + action.now + '-' + nextId,
       name: action.name.trim() || 'Przejazd ' + formatDate(new Date(action.now).toISOString()),
       mode: 'demo', status: 'active', startedAt: new Date(action.now).toISOString(), finishedAt: null,
-      duration: 0, distance: 0, observations: [] };
-    return { sessions: [session, ...state.sessions], nextId: state.nextId + 1 };
+      duration: 0, distance: 0, observations: [], createdAt: new Date(action.now).toISOString(), updatedAt: new Date(action.now).toISOString() };
+    return { sessions: [session, ...state.sessions], nextId: nextId + 1 };
   }
-  if (action.type === 'reset') return active ? state : action.empty ? emptyState() : seedState(action.now);
-  if (action.type === 'verify') return { ...state, sessions: state.sessions.map(s => s.observations.some(o => o.id === action.id)
-    ? {...s, observations: s.observations.map(o => o.id === action.id ? {...o, verificationStatus: action.status} : o)} : s) };
+  if (action.type === 'reset') {
+    if (active) return state;
+    const retained = state.sessions.filter(s => !isDemoSession(s));
+    const seeds = action.empty ? [] : seedState(action.now).sessions.filter(s => !retained.some(r => r.id === s.id));
+    return {...state, sessions: [...retained, ...seeds]};
+  }
+  if ((action.type === 'verify' || action.type === 'edit' || action.type === 'photo') && !state.sessions.some(s=>s.observations.some(o=>o.id===action.id))) return state;
+  if (action.type === 'verify' || action.type === 'edit' || action.type === 'photo') return { ...state, sessions: state.sessions.map(s => s.observations.some(o => o.id === action.id)
+    ? {...s, observations: s.observations.map(o => o.id === action.id ? {...o, ...(action.type === 'verify' ? {verificationStatus: action.status} : action.type === 'photo' ? {imageReference: action.reference} : {...action.changes, corrected: o.corrected || o.signCode !== action.changes.signCode || o.value !== action.changes.value}), updatedAt: new Date().toISOString()} : o)} : s) };
   if (!active) return state;
   let updated: DrivingSession;
   if (action.type === 'tick') {
@@ -87,7 +99,7 @@ export function inventoryReducer(state: InventoryState, action: Action): Invento
     else if (action.type === 'finish' || action.type === 'cancel') updated = {...active, status: action.type === 'finish' ? 'completed' : 'cancelled', finishedAt: new Date(action.now).toISOString()};
     else return state;
   }
-  return {...state, sessions: state.sessions.map(s => s.id === active.id ? updated : s)};
+  return {...state, sessions: state.sessions.map(s => s.id === active.id ? {...updated, updatedAt: new Date(action.now).toISOString()} : s)};
 }
 export function statistics(sessions: DrivingSession[]) {
   const observations = allObservations(sessions);
