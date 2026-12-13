@@ -79,3 +79,31 @@ test('database lifecycle: migrations, seeds once, persistence, recovery, reset',
  assert.equal((await initializeInventory()).state.sessions.length,0);
  await db.closeAsync();nativeDb=undefined;
 });
+
+test('migration v1 -> v2 preserves legacy rows',async()=>{
+ const {migrate}=load('data/database/migrations.ts');
+ const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON;'+schema+'PRAGMA user_version=1;');
+ sql.prepare("INSERT INTO driving_sessions VALUES (?,?, 'demo','completed',?,NULL,0,0,?,?)").run('old','A','2026','2026','2026');
+ sql.prepare("INSERT INTO traffic_sign_observations (id,session_id,sign_code,sign_name,category,confidence,detected_at,verification_status,source,created_at,updated_at) VALUES ('old-o','old','A-7','test','warning',0.9,'2026','pending','simulation','2026','2026')").run();
+ const adapter={execAsync:async q=>sql.exec(q),getFirstAsync:async q=>sql.prepare(q).get(),withTransactionAsync:async f=>{sql.exec('BEGIN');try{await f();sql.exec('COMMIT');}catch(e){sql.exec('ROLLBACK');throw e;}}};
+ await migrate(adapter);
+ const row=sql.prepare("SELECT source,model_version,gps_status FROM traffic_sign_observations WHERE id='old-o'").get();
+ assert.equal(row.source,'simulation');assert.equal(row.model_version,null);assert.equal(row.gps_status,null);assert.equal(sql.prepare('PRAGMA user_version').get().user_version,2);sql.close();
+});
+test('LIVE observation persistence with real SQL and rejection after pause (synthetic fixture)',async()=>{
+ const {initializeInventory,persistInventory,loadInventory}=load('data/database/database.ts');
+ const {db,state}=await initializeInventory();
+ const active=inventoryReducer(state,{type:'start',mode:'live',name:'test',now:Date.now()});
+ await persistInventory(db,state,active,false);
+ const s=active.sessions[0],now=new Date().toISOString();
+ const o={id:'fixture',sessionId:s.id,signCode:'A-7',signName:'test fixture',category:'warning',confidence:.8,source:'edge-ai',detectedAt:now,createdAt:now,updatedAt:now,latitude:null,longitude:null,gpsStatus:'missing',modelVersion:'fixture',modelClassId:0,boundingBox:{x:.1,y:.1,width:.2,height:.3},verificationStatus:'pending'};
+ const action={type:'live-observation',id:s.id,observation:o,now:Date.now()};
+ const saved=inventoryReducer(active,action);assert.notEqual(saved,active);
+ assert.equal(inventoryReducer(saved,action),saved);
+ await persistInventory(db,active,saved,false);
+ const loaded=await loadInventory(db),record=loaded.sessions.find(x=>x.id===s.id).observations[0];
+ assert.equal(record.modelVersion,'fixture');assert.equal(record.gpsStatus,'missing');assert.deepEqual(record.boundingBox,o.boundingBox);
+ const paused=inventoryReducer(saved,{type:'pause',id:s.id,now:Date.now()});
+ assert.equal(inventoryReducer(paused,{...action,observation:{...o,id:'late'}}),paused);
+ await db.closeAsync();nativeDb=undefined;
+});

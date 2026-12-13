@@ -11,7 +11,7 @@ export function VerificationIndicator({observation}: {observation: TrafficSignOb
   return <StatusIndicator label={verificationLabels[observation.verificationStatus]} tone={observation.verificationStatus==='confirmed'?'success':observation.verificationStatus==='rejected'?'error':'warning'}/>;
 }
 export function ObservationRow({observation:o,onPress}: {observation:TrafficSignObservation;onPress:()=>void}) {
-  return <View style={styles.item}><ListItem title={o.signCode+' · '+o.signName} subtitle={categories[o.category]+' · '+Math.round(o.confidence*100)+'% · '+(o.source==='simulation'?'DEMO':'EDGE AI')+(o.imageReference?' · zdjęcie':'')+'\n'+formatDate(o.detectedAt)} icon={<SignGraphic code={o.signCode} value={o.value} size={48}/>} onPress={onPress}/><VerificationIndicator observation={o}/></View>;
+  return <View style={styles.item}><ListItem title={o.signCode+' · '+o.signName} subtitle={categories[o.category]+' · '+Math.round(o.confidence*100)+'% · '+(o.source==='simulation'?'DEMO':'EDGE AI')+(o.source==='edge-ai'?' · GPS '+(o.gpsStatus==='ready'?'OK':o.gpsStatus??'—'):'')+(o.imageReference?' · zdjęcie':'')+'\n'+formatDate(o.detectedAt)} icon={<SignGraphic code={o.signCode} value={o.value} size={48}/>} onPress={onPress}/><VerificationIndicator observation={o}/></View>;
 }
 export function SessionRow({session:s,onPress}: {session:DrivingSession;onPress:()=>void}) {
   return <View style={styles.item}><ListItem title={s.name} subtitle={formatDate(s.startedAt)+'\n'+formatDuration(s.duration)+' · '+formatDistance(s.distance)+' · '+s.observations.length+' obs. · '+(s.mode==='demo'?'DEMO':'LIVE')} onPress={onPress}/><StatusIndicator label={sessionLabels[s.status]} tone={s.status==='completed'?'success':s.status==='cancelled'?'error':'warning'}/></View>;

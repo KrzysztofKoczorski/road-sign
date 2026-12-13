@@ -33,7 +33,7 @@ export function InventoryProvider({children}: {children: ReactNode}) {
   const dispatch=useCallback((action:Action,guard?:()=>boolean):Promise<boolean>=>{
     // A user operation may follow an in-flight tick, but duplicate user mutations are blocked.
     const automatic=action.type==='tick'||action.type==='live-distance'||action.type==='live-observation';
-    if(!usable.current || (automatic ? pending.current>0 : userPending.current)) return Promise.resolve(false);
+    if(!usable.current || (automatic ? userPending.current||(action.type==='tick'?pending.current>0:pending.current>=2) : userPending.current)) return Promise.resolve(false);
     pending.current++;
     if(!automatic){userPending.current=true;setBusy(true);}
     const operation=queue.current.then(async()=>{

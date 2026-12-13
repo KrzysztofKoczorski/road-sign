@@ -53,9 +53,9 @@ export function ActiveSessionScreen() {
   const finish=async()=>{if(await dispatch({type:'finish',id:session.id,now:Date.now()}))router.replace({pathname:'/session-summary',params:{id:session.id}});};
   return <SafeAreaView style={styles.screen}><ScrollView style={{flex:1}} contentContainerStyle={styles.content}>
     <ScreenHeader title="Sesja przejazdu" subtitle={session.name} onBack={()=>router.dismissTo('/')}/>
-    <Badge label={session.mode==='demo'?'TRYB DEMONSTRACYJNY':'LIVE · KAMERA I GPS'}/>{session.mode==='demo'?<DemoPreview observation={last}/>:<LiveCapture session={session}/>}
+    <Badge label={session.mode==='demo'?'TRYB DEMONSTRACYJNY':'LIVE · EDGE INVENTORY'}/>{session.mode==='demo'?<DemoPreview observation={last}/>:<LiveCapture session={session}/>}
     <AppCard><StatusIndicator label={paused?'Wstrzymano':session.mode==='demo'?'Symulacja aktywna':'Sesja LIVE aktywna'} tone={paused?'warning':'success'}/>
-      <View style={styles.metrics}><Metric label="Czas aktywny" value={formatDuration(session.duration)}/><Metric label={session.mode==='demo'?'Dystans demo':'Dystans GPS (km)'} value={formatDistance(session.distance)}/><Metric label="Obserwacje" value={String(session.observations.length)}/></View>
+      <View style={styles.metrics}><Metric label="Czas aktywny" value={formatDuration(session.duration)}/><Metric label={session.mode==='demo'?'Dystans demo':'Dystans GPS'} value={formatDistance(session.distance)}/><Metric label="Obserwacje" value={String(session.observations.length)}/></View>
       <Text variant="titleSmall">Ostatnia obserwacja</Text><Text style={styles.muted}>{last?last.signCode+' · '+last.signName+' · '+Math.round(last.confidence*100)+'%'+(session.mode==='demo'?' (demo)':''):session.mode==='demo'?'Oczekiwanie na pierwszą symulowaną detekcję…':'Brak obserwacji AI'}</Text>
     </AppCard><Text style={styles.muted}>{session.mode==='demo'?'Po wyjściu z ekranu symulacja pozostaje aktywna; w tle nie nalicza czasu.':'Kamera i GPS działają tylko na aktywnym ekranie. Po opuszczeniu sesja jest wstrzymywana.'}</Text>
   </ScrollView><View style={styles.controls}>

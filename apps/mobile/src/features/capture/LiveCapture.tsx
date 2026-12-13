@@ -12,25 +12,24 @@ import { DetectionCapture } from './DetectionCapture';
 import { inspectModel } from '../../services/inference/onnx';
 
 export function LiveReadiness({onReady}:{onReady:(ready:boolean)=>void}){
-  const [camera,requestCamera]=useCameraPermissions();
+  const [camera,requestCamera,getCamera]=useCameraPermissions();
   const [location,setLocation]=useState<Location.LocationPermissionResponse|null>(null);
   const [services,setServices]=useState(false);
-  const [available,setAvailable]=useState<boolean|null>(null);
   const [error,setError]=useState(false);
   const [modelStatus,setModelStatus]=useState('Sprawdzanie modelu');
   const refresh=async()=>{
     try {
-      setAvailable(await CameraView.isAvailableAsync());
+      await getCamera();
       setLocation(await Location.getForegroundPermissionsAsync());
       setServices(await Location.hasServicesEnabledAsync());setModelStatus((await inspectModel()).status);setError(false);
     } catch {setError(true);}
   };
   useEffect(()=>{void refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return ()=>sub.remove();},[]);
-  const ready=!!camera?.granted&&available===true&&!error;
+  const ready=!!camera?.granted&&!error;
   useEffect(()=>onReady(ready),[ready,onReady]);
   return <AppCard>
     <Text variant="titleMedium">Gotowość urządzenia</Text>
-    <StatusIndicator label={error?'Błąd sprawdzania urządzenia':available===null?'Sprawdzanie kamery':available?'Kamera dostępna':'Brak kamery'} tone={error||available===false?'error':available?'success':'warning'}/>
+    <StatusIndicator label={error?'Błąd sprawdzania urządzenia':'Tylna kamera: weryfikacja podczas uruchomienia podglądu'} tone={error?'error':'warning'}/>
     <StatusIndicator label={camera?.granted?'Uprawnienia kamery: gotowe':'Wymagane uprawnienia kamery'} tone={camera?.granted?'success':'warning'}/>
     {!camera?.granted&&<AppButton secondary label="Zezwól na kamerę" onPress={()=>{if(camera?.canAskAgain===false)void Linking.openSettings();else void requestCamera();}}/>}
     <StatusIndicator label={location?.granted&&services?'GPS: gotowe':'GPS: niedostępny lub brak zgody'} tone={location?.granted&&services?'success':'warning'}/>
@@ -44,7 +43,7 @@ export function LiveReadiness({onReady}:{onReady:(ready:boolean)=>void}){
 export function LiveCapture({session}:{session:DrivingSession}){
   const focused=useIsFocused();
   const [foreground,setForeground]=useState(AppState.currentState==='active');
-  const [camera,requestCamera]=useCameraPermissions();
+  const [camera,requestCamera,getCamera]=useCameraPermissions();
   const [cameraError,setCameraError]=useState<string|null>(null);
   const [cameraReady,setCameraReady]=useState(false);
   const [fix,setFix]=useState<GpsFix|null>(null);
@@ -52,13 +51,15 @@ export function LiveCapture({session}:{session:DrivingSession}){
   const [now,setNow]=useState(Date.now());
   const {dispatch}=useInventory();
   const previous=useRef<GpsFix|null>(null);
+  const distancePending=useRef(false);
   const cameraRef=useRef<CameraView|null>(null);
   const fixRef=useRef<GpsFix|null>(null);
   const running=session.status==='active'&&focused&&foreground;
-  useEffect(()=>{const sub=AppState.addEventListener('change',s=>setForeground(s==='active'));return ()=>sub.remove();},[]);
+  useEffect(()=>{const sub=AppState.addEventListener('change',s=>{setForeground(s==='active');if(s==='active')void getCamera();});return ()=>sub.remove();},[getCamera]);
+  useEffect(()=>()=>{void dispatch({type:'pause',id:session.id,now:Date.now()});},[session.id,dispatch]);
   useEffect(()=>{if(!focused&&session.status==='active')void dispatch({type:'pause',id:session.id,now:Date.now()});},[focused,session.status,session.id,dispatch]);
   useEffect(()=>{
-    previous.current=null;fixRef.current=null;setFix(null);setGpsError(null);setCameraReady(false);
+    previous.current=null;distancePending.current=false;fixRef.current=null;setFix(null);setGpsError(null);setCameraReady(false);
     if(!running)return;
     let cancelled=false;let sub:Location.LocationSubscription|undefined;
     const timer=setInterval(()=>setNow(Date.now()),1000);
@@ -73,10 +74,11 @@ export function LiveCapture({session}:{session:DrivingSession}){
           const time=Date.now();setNow(time);fixRef.current=next;setFix(next);
           if(gpsStatus(next,time)!=='ready'){previous.current=null;return;}
           const delta=distanceIncrement(previous.current,next,time);
-          if(delta>0){
-            void dispatch({type:'live-distance',id:session.id,distance:delta,now:time});
-            previous.current=next;
-          }else if(!previous.current||next.timestamp-previous.current.timestamp>10000)previous.current=next;
+          if(delta>0&&!distancePending.current){
+            distancePending.current=true;
+            const baseline=previous.current;
+            void dispatch({type:'live-distance',id:session.id,distance:delta,now:time},()=>!cancelled).then(saved=>{if(saved&&!cancelled&&previous.current===baseline)previous.current=next;}).finally(()=>{if(!cancelled)distancePending.current=false;});
+          }else if(!distancePending.current&&(!previous.current||next.timestamp-previous.current.timestamp>10000))previous.current=next;
         });
         if(cancelled)subscription.remove();else sub=subscription;
       }catch{if(!cancelled)setGpsError('Błąd GPS');}
