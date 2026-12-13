@@ -11,7 +11,7 @@
     "android:bundle": "expo export --platform android",
     "expo:check": "expo install --check",
     "expo:config": "expo config --type public",
-    "test": "node --test scripts/test-api.cjs"
+    "test": "node --test scripts/test-*.cjs"
   },
   "dependencies": {
     "expo": "~54.0.38",
