@@ -68,11 +68,13 @@ export function inventoryReducer(state: InventoryState, action: Action): Invento
   const active = currentSession(state);
   if (action.type === 'start') {
     if (active) return state;
-    const session: DrivingSession = { id: 'demo-' + action.now + '-' + state.nextId,
+    let nextId=state.nextId;
+    while(state.sessions.some(s=>s.id==='demo-'+action.now+'-'+nextId))nextId++;
+    const session: DrivingSession = { id: 'demo-' + action.now + '-' + nextId,
       name: action.name.trim() || 'Przejazd ' + formatDate(new Date(action.now).toISOString()),
       mode: 'demo', status: 'active', startedAt: new Date(action.now).toISOString(), finishedAt: null,
       duration: 0, distance: 0, observations: [], createdAt: new Date(action.now).toISOString(), updatedAt: new Date(action.now).toISOString() };
-    return { sessions: [session, ...state.sessions], nextId: state.nextId + 1 };
+    return { sessions: [session, ...state.sessions], nextId: nextId + 1 };
   }
   if (action.type === 'reset') {
     if (active) return state;
@@ -80,6 +82,7 @@ export function inventoryReducer(state: InventoryState, action: Action): Invento
     const seeds = action.empty ? [] : seedState(action.now).sessions.filter(s => !retained.some(r => r.id === s.id));
     return {...state, sessions: [...retained, ...seeds]};
   }
+  if ((action.type === 'verify' || action.type === 'edit' || action.type === 'photo') && !state.sessions.some(s=>s.observations.some(o=>o.id===action.id))) return state;
   if (action.type === 'verify' || action.type === 'edit' || action.type === 'photo') return { ...state, sessions: state.sessions.map(s => s.observations.some(o => o.id === action.id)
     ? {...s, observations: s.observations.map(o => o.id === action.id ? {...o, ...(action.type === 'verify' ? {verificationStatus: action.status} : action.type === 'photo' ? {imageReference: action.reference} : {...action.changes, corrected: o.corrected || o.signCode !== action.changes.signCode || o.value !== action.changes.value}), updatedAt: new Date().toISOString()} : o)} : s) };
   if (!active) return state;

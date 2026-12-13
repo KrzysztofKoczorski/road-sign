@@ -5,13 +5,27 @@ const path=require('node:path');
 const ts=require('typescript');
 const {DatabaseSync}=require('node:sqlite');
 const cache=new Map();
+// Adapter runs actual SQLite SQL on Node, not Expo's native bridge.
+let nativeDb;
+function openTestDb(){
+ const sql=new DatabaseSync(':memory:');
+ nativeDb={
+  execAsync:async q=>sql.exec(q),
+  getFirstAsync:async(q,...p)=>sql.prepare(q).get(...p)??null,
+  getAllAsync:async(q,...p)=>sql.prepare(q).all(...p),
+  runAsync:async(q,...p)=>sql.prepare(q).run(...p),
+  withTransactionAsync:async f=>{sql.exec('BEGIN');try{await f();sql.exec('COMMIT');}catch(e){sql.exec('ROLLBACK');throw e;}},
+  closeAsync:async()=>sql.close()
+ };
+ return nativeDb;
+}
 function load(file){
   file=path.resolve(__dirname,'../src',file);
   if(cache.has(file))return cache.get(file);
   const mod={exports:{}};
   cache.set(file,mod.exports);
   const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-  new Function('exports','require','module',js)(mod.exports,p=>p.startsWith('.')?load(path.resolve(path.dirname(file),p+'.ts')):require(p),mod);
+  new Function('exports','require','module',js)(mod.exports,p=>p.startsWith('.')?load(path.resolve(path.dirname(file),p+'.ts')):p==='expo-sqlite'?{openDatabaseAsync:async()=>nativeDb??openTestDb()}:require(p),mod);
   return mod.exports;
 }
 const {schema}=load('data/database/schema.ts');
@@ -43,4 +57,25 @@ test('edit and reset retain live sessions and source',()=>{
  const live={...s.sessions[0],id:'live',mode:'live',observations:[]};
  const reset=inventoryReducer({...s,sessions:[...s.sessions,live]},{type:'reset',empty:true,now:0});
  assert.deepEqual(reset.sessions,[live]);
+});
+
+test('database lifecycle: migrations, seeds once, persistence, recovery, reset',async()=>{
+ const {initializeInventory,persistInventory,loadInventory}=load('data/database/database.ts');
+ const {migrate}=load('data/database/migrations.ts');
+ const {db,state}=await initializeInventory();
+ await migrate(db);assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,1);
+ assert.equal(state.sessions.length,3);assert.equal(allObservations(state.sessions).length,24);
+ let next=inventoryReducer(state,{type:'start',name:'Test',now:Date.now()});await persistInventory(db,state,next,false);
+ for(let i=0;i<5;i++){
+   const tick=inventoryReducer(next,{type:'tick',now:Date.now()+i});await persistInventory(db,next,tick,false);next=tick;
+ }
+ let loaded=await loadInventory(db);assert.equal(loaded.sessions.find(s=>s.status==='active').observations.length,1);
+ loaded=(await initializeInventory()).state;const paused=loaded.sessions.find(s=>s.status==='paused');assert.ok(paused);assert.equal(paused.duration,5);
+ const ended=inventoryReducer(loaded,{type:'finish',id:paused.id,now:Date.now()});await persistInventory(db,loaded,ended,false);
+ const observation=ended.sessions.find(s=>s.id===paused.id).observations[0];
+ const verified=inventoryReducer(ended,{type:'verify',id:observation.id,status:'confirmed'});await persistInventory(db,ended,verified,false);
+ assert.equal((await loadInventory(db)).sessions.find(s=>s.id===paused.id).observations[0].verificationStatus,'confirmed');
+ const reset=inventoryReducer(verified,{type:'reset',empty:true,now:Date.now()});await persistInventory(db,verified,reset,true);
+ assert.equal((await initializeInventory()).state.sessions.length,0);
+ await db.closeAsync();nativeDb=undefined;
 });

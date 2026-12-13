@@ -19,7 +19,7 @@ export function ObservationEditor({observation:o,onClose}:{observation:TrafficSi
   async function save(){
     try{
       const changes=validateEdit(code,value,latitude,longitude,notes,status);
-      if(await dispatch({type:'edit',id:o.id,changes})){onClose();Alert.alert('Zapisano','Obserwacja została zaktualizowana.');}
+      if(await dispatch({type:'edit',id:o.id,changes})){onClose();Alert.alert('Zapisano','Obserwacja została zaktualizowana.');}else setError('Nie zapisano zmian. Spróbuj ponownie.');
     }catch(e){setError(e instanceof Error?e.message:String(e));}
   }
   return <AppCard><Text variant="titleMedium">Edycja obserwacji</Text>

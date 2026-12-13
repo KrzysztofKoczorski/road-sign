@@ -14,28 +14,29 @@ export function InventoryProvider({children}: {children: ReactNode}) {
   const latest=useRef(state);
   const db=useRef<SQLiteDatabase|null>(null);
   const queue=useRef<Promise<unknown>>(Promise.resolve());
-  const pending=useRef(false);
+  const pending=useRef(0);
+  const userPending=useRef(false);
+  const usable=useRef(false);
   const [busy,setBusy]=useState(false);
   const [ready,setReady]=useState(false);
   const [error,setError]=useState(false);
   const [foreground,setForeground]=useState(AppState.currentState==='active');
   const boot=useCallback(async()=>{
-    setError(false);setReady(false);
+    usable.current=false;setError(false);setReady(false);
     try {
       if(db.current) {await db.current.closeAsync();db.current=null;}
       const initialized=await initializeInventory();
-      db.current=initialized.db;latest.current=initialized.state;setState(initialized.state);setReady(true);
+      db.current=initialized.db;latest.current=initialized.state;setState(initialized.state);usable.current=true;setReady(true);
     } catch(e) {console.error('SQLite initialization',e);setError(true);}
   },[]);
   useEffect(()=>{void boot();},[boot]);
   const dispatch=useCallback((action:Action):Promise<boolean>=>{
-    // Skip ticks during writes; do not allow overlapping user mutations.
-    if(pending.current && action.type==='tick') return Promise.resolve(false);
-    if(pending.current && action.type!=='tick') return Promise.resolve(false);
-    pending.current=true;
-    if(action.type!=='tick')setBusy(true);
+    // A user operation may follow an in-flight tick, but duplicate user mutations are blocked.
+    if(!usable.current || (action.type==='tick' ? pending.current>0 : userPending.current)) return Promise.resolve(false);
+    pending.current++;
+    if(action.type!=='tick'){userPending.current=true;setBusy(true);}
     const operation=queue.current.then(async()=>{
-      if(!db.current) return false;
+      if(!db.current||!usable.current) return false;
       const previous=latest.current;
       const next=inventoryReducer(previous,action);
       if(next===previous)return false;
@@ -44,7 +45,7 @@ export function InventoryProvider({children}: {children: ReactNode}) {
       } catch(e) {
         console.error('SQLite write',e);
         // Halt simulation and restore the last committed checkpoint before continuing.
-        setReady(false);setError(true);
+        usable.current=false;setReady(false);setError(true);
         Alert.alert('Nie udało się zapisać danych','Ponów inicjalizację. Ostatnie poprawnie zapisane dane zostaną odzyskane.');
         return false;
       }
@@ -56,7 +57,7 @@ export function InventoryProvider({children}: {children: ReactNode}) {
         }
       }
       return true;
-    }).finally(()=>{pending.current=false;setBusy(false);});
+    }).finally(()=>{pending.current--;if(action.type!=='tick'){userPending.current=false;setBusy(false);}});
     queue.current=operation.catch(()=>undefined);
     return operation;
   },[]);
