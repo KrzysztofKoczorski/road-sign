@@ -1,6 +1,6 @@
 # RoadSign — aplikacja mobilna (Android)
 
-Expo SDK 54, React Native 0.81.5, TypeScript strict, Expo Router, Paper i Lucide. Etap 1 to fundament i podgląd ekranów, nie działający detektor. Aplikacja nie wymaga API, bazy ani modelu. Patrz [roadmapa](ROADMAP.md).
+Expo SDK 54, React Native 0.81.5, TypeScript strict, Expo Router, Paper i Lucide. Etap 2 to interaktywny prototyp demonstracyjny, nie działający detektor AI. Aplikacja nie wymaga API, bazy ani modelu. Patrz [roadmapa](ROADMAP.md).
 
 ## Wymagania i pierwsze uruchomienie
 
@@ -55,6 +55,16 @@ Profile EAS są w eas.json. Jeżeli zespół zdecyduje się na EAS, skonfiguruj 
 - `src/services/api`, `src/hooks` — opcjonalny health check.
 - `assets/images` — ikona oraz splash.
 
-Brak kamery, GPS, SQLite, AI, symulacji detekcji i synchronizacji: będą realizowane w kolejnych etapach. Ekrany sesji to wyłącznie podgląd; nie zapisują wyników. Natywne katalogi android/ios są generowane i nie są wersjonowane.
+Brak rzeczywistej kamery, GPS, SQLite, AI i synchronizacji: zostaną wdrożone w kolejnych etapach. Sesje demonstracyjne zapisują wyniki wyłącznie w pamięci procesu. Natywne katalogi android/ios są generowane i nie są wersjonowane.
 
 Dokumentacja Expo: https://docs.expo.dev/router/installation/ · https://docs.expo.dev/develop/development-builds/introduction/ · https://docs.expo.dev/build/eas-json/
+
+## Etap 2 — scenariusz demonstracyjny
+
+Aplikacja startuje z trzema przykładowymi przejazdami i 24 obserwacjami. Pozostaw URL API pusty. Na dashboardzie wybierz Nowy przejazd lub Uruchom demonstrację, opcjonalnie nazwij sesję i rozpocznij. Co 5 sekund aktywnej symulacji pojawia się kolejny znak z lokalnego katalogu (7 typów). Dystans odpowiada umownej prędkości 45 km/h. Wstrzymaj i wznów sesję, następnie zakończ. Podsumowanie, historia i rejestr korzystają z tych samych danych. W rejestrze wyszukaj znak, ustaw filtry i potwierdź lub odrzuć obserwację. Dashboard i szczegóły przejazdu aktualizują się automatycznie. Ustawienia pozwalają przywrócić dane lub sprawdzić pusty rejestr, po potwierdzeniu i bez aktywnej sesji.
+
+Wszystkie wyniki, współrzędne, dystans, pewność oraz obraz drogi są symulowane; ilustracje SVG nie są zdjęciami. Tryb live jest niedostępny. Wyjście z ekranu nie kończy sesji, aplikacja w tle wstrzymuje naliczanie, a powrót wznawia aktywną (nie ręcznie wstrzymaną) sesję. Czas oznacza liczbę aktywnych sekund symulacji, nie pomiar rzeczywistego przejazdu. Anulowana sesja i jej obserwacje pozostają w historii; łączny dystans dashboardu dotyczy zakończonych przejazdów.
+
+Model: DrivingSession (status, tryb, daty ISO UTC, czas w sekundach, dystans w km, obserwacje); TrafficSignObservation (ID, ID sesji, kod, nazwa, kategoria, pewność 0–1, data, współrzędne, weryfikacja, źródło, opcjonalna wartość i referencja obrazu). React Context i reducer w src/features/demo współdzielą stan, czyste funkcje obliczają statystyki i filtry. Timer działa na poziomie głównym aplikacji. Nie dodano zależności. Pełne zamknięcie i ponowne uruchomienie procesu usuwa zmiany i przywraca seed. SQLite, repozytoria, zdjęcia, edycja i CSV: etap 3.
+
+Testy logiki i API: npm test. Przed merge wymagane są lockfile, npm ci, typecheck, kontrole Expo, bundle Android i w miarę możliwości scenariusz na urządzeniu. Nie zatwierdzać pełnej gotowości na podstawie samego przeglądu kodu.
