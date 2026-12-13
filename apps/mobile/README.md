@@ -1,25 +1,60 @@
-# Mobile (Android)
+# RoadSign — aplikacja mobilna (Android)
 
-Minimalna aplikacja Expo/React Native z TypeScript i development client. Nie ma jeszcze dostępu do kamery, GPS, bazy SQLite ani inferencji. Szkielet nie zależy od API.
+Expo SDK 54, React Native 0.81.5, TypeScript strict, Expo Router, Paper i Lucide. Etap 1 to fundament i podgląd ekranów, nie działający detektor. Aplikacja nie wymaga API, bazy ani modelu. Patrz [roadmapa](ROADMAP.md).
 
-## Uruchomienie
+## Wymagania i pierwsze uruchomienie
 
-Zainstaluj Node 22.x, Android Studio, Android SDK i JDK 17 oraz skonfiguruj ANDROID_HOME / PATH zgodnie z dokumentacją Expo. Uruchom emulator lub podłącz telefon z debugowaniem USB.
+Node 22.x (>=22.13, <23), npm, JDK 17, Android Studio i Android SDK zgodny z SDK 54, platform-tools/adb w PATH. Skonfiguruj ANDROID_HOME i zaakceptuj licencje Android SDK.
 
 ```bash
+cd apps/mobile
 npm install
+npx expo install --fix
 npm run typecheck
-npm run android
-# dla kolejnych uruchomień już zainstalowanego development buildu:
-npm start
+npm test
+npm run expo:check
+npm run expo:config
+npm run android:bundle
 ```
 
-Pierwszy `npm run android` generuje katalog natywny i buduje aplikację. Zmiany konfiguracji natywnej wymagają ponownego buildu. Katalogi android/ios nie są wersjonowane; docelowe moduły natywne muszą mieć trwałe źródła poza nimi. Wygenerowany package-lock.json należy dołączyć po zweryfikowanej instalacji; kolejne instalacje używają npm ci.
+Po udanej instalacji dołącz package-lock.json do commita. Kolejne instalacje wykonuj `npm ci`. Nie używaj `--force` ani `--legacy-peer-deps` do maskowania konfliktów. Jeżeli zależności zmienią się po `expo install --fix`, ponów wszystkie kontrole.
 
-## Kolejne moduły
+## Telefon Android (USB) lub emulator
 
-Kamera (VisionCamera lub alternatywa po benchmarku), GPS (expo-location), SQLite (expo-sqlite), lokalny runtime ONNX albo LiteRT, eksport CSV. Nie instalujemy jeszcze konkurujących runtime'ów AI ani kamer — wybór po próbie na urządzeniu.
+1. Na telefonie włącz opcje programistyczne oraz debugowanie USB i zaakceptuj klucz komputera. Alternatywnie uruchom emulator w Android Studio.
+2. Sprawdź `adb devices` — urządzenie powinno mieć stan `device`.
+3. W `apps/mobile` wykonaj `npm run android` (generuje natywne pliki, buduje, instaluje i uruchamia Metro). W razie wielu urządzeń: `npm run android -- --device`.
+4. Kolejne sesje: `npm start`; w razie potrzeby `adb reverse tcp:8081 tcp:8081` dla Metro przez USB. Otwórz zainstalowany development client. Fast Refresh aktualizuje kod JS/TS po zapisaniu pliku. Zmiana zależności natywnej lub konfiguracji Expo wymaga ponownego buildu.
 
-Opcjonalny adres API opisano w .env.example. Emulator może użyć 10.0.2.2, fizyczny telefon wymaga dostępnego adresu hosta (API domyślnie jest związane z localhost). Android może blokować HTTP; do integracji stosujemy HTTPS albo wyłącznie debugową konfigurację cleartext. Nie otwieramy API na sieć automatycznie.
+Expo Go nie jest docelowym środowiskiem ze względu na planowane moduły natywne AI. Development build można stworzyć lokalnie bez EAS i bez konta Expo.
 
-Dokumentacja: https://docs.expo.dev/develop/development-builds/introduction/ oraz https://docs.expo.dev/guides/local-app-development/.
+## Opcjonalny backend
+
+Domyślnie pozostaw `EXPO_PUBLIC_API_URL` puste. Aby sprawdzić backend, w katalogu głównym repozytorium wykonaj `docker compose up --build -d` i `curl http://localhost:8000/health`. Następnie skopiuj `apps/mobile/.env.example` do `apps/mobile/.env` i wpisz jeden adres:
+
+| Środowisko | EXPO_PUBLIC_API_URL |
+| --- | --- |
+| Emulator Android | http://10.0.2.2:8000 |
+| Telefon przez USB | http://127.0.0.1:8000 |
+| Telefon przez Wi-Fi | http://ADRES_IP_KOMPUTERA:8000 (tylko development) |
+
+Dla USB uruchom na komputerze `adb reverse tcp:8000 tcp:8000`. Dla Wi-Fi użyj zaufanej sieci lokalnej i świadomie zmień w lokalnej kopii compose.yaml mapowanie portu **tylko API** z `127.0.0.1:8000:8000` na `<IP_LAN_HOSTA>:8000:8000`, z ograniczeniem zapory do zaufanych urządzeń. Następnie odtwórz usługę API poleceniem `docker compose up -d api`. Nie udostępniaj portu PostgreSQL. Po testach przywróć ustawienia lokalne. Nie commituj tej zmiany.
+
+Po zmianie .env zrestartuj Metro. W Ustawieniach sprawdź status endpointu /health. Aplikacja ma timeout 4 s i nie blokuje nawigacji. HTTP jest dopuszczane przez klienta wyłącznie w trybie deweloperskim; jeśli debugowy Android blokuje cleartext, sprawdź manifest debug i użyj HTTPS lub konfiguracji ograniczonej do wariantu debug. Nie włączaj cleartext w głównym manifeście ani w release. W preview/production stosuj HTTPS. EXPO_PUBLIC_* jest publiczne — bez sekretów.
+
+## Samodzielny APK
+
+Profile EAS są w eas.json. Jeżeli zespół zdecyduje się na EAS, skonfiguruj konto/projekt zgodnie z dokumentacją Expo, a następnie uruchom `npx eas-cli build --platform android --profile preview`. Profil preview generuje APK z własnym bundlem, bez Metro. Profil development służy do development clienta, production do AAB. Żaden build EAS nie został wykonany. Lokalna alternatywa: `npx expo run:android --variant release` do testów lokalnych lub build release z Gradle i odpowiednim podpisem do dystrybucji. Nie commituj kluczy podpisu.
+
+## Struktura
+
+- `src/app` — routing, stack i dolne zakładki.
+- `src/features` — dashboard, sesje, rejestr, ustawienia.
+- `src/components/ui` — współdzielone komponenty.
+- `src/theme` — paleta i motyw Paper.
+- `src/services/api`, `src/hooks` — opcjonalny health check.
+- `assets/images` — ikona oraz splash.
+
+Brak kamery, GPS, SQLite, AI, symulacji detekcji i synchronizacji: będą realizowane w kolejnych etapach. Ekrany sesji to wyłącznie podgląd; nie zapisują wyników. Natywne katalogi android/ios są generowane i nie są wersjonowane.
+
+Dokumentacja Expo: https://docs.expo.dev/router/installation/ · https://docs.expo.dev/develop/development-builds/introduction/ · https://docs.expo.dev/build/eas-json/
