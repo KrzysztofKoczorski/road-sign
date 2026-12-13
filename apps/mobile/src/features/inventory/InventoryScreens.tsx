@@ -1,5 +1,8 @@
+import { ObservationEditor } from './ObservationEditor';
+import { confirmCsv } from '../../services/export/shareCsv';
+import { photoUri, pickPhoto, removePhoto } from '../../services/storage/photos';
 import { useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, Image, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Searchbar, Text } from 'react-native-paper';
@@ -23,7 +26,7 @@ export function InventoryScreen() {
       <Searchbar placeholder="Kod lub nazwa znaku" value={query} onChangeText={setQuery}/>
       <Text variant="labelMedium" style={styles.muted}>Kategoria</Text><FilterChips options={(Object.keys(categories) as SignCategory[]).map(value=>({value,label:categories[value]}))} value={category} onChange={setCategory}/>
       <Text variant="labelMedium" style={styles.muted}>Weryfikacja</Text><FilterChips options={(Object.keys(verificationLabels) as VerificationStatus[]).map(value=>({value,label:verificationLabels[value]}))} value={status} onChange={setStatus}/>
-      <View style={styles.row}><Text>Wyniki: {items.length}</Text><AppButton label="Wyczyść filtry" secondary onPress={()=>{setQuery('');setCategory(undefined);setStatus(undefined);}}/></View></View>}
+      <View style={styles.row}><Text>Wyniki: {items.length}</Text><AppButton label="Wyczyść filtry" secondary onPress={()=>{setQuery('');setCategory(undefined);setStatus(undefined);}}/></View><AppButton label="Eksport wyników CSV" onPress={()=>confirmCsv(items,state.sessions)}/><AppButton secondary label="Eksport wszystkich CSV" onPress={()=>confirmCsv(allObservations(state.sessions),state.sessions)}/></View>}
     renderItem={({item})=><AppCard><ObservationRow observation={item} onPress={()=>router.push({pathname:'/sign-details',params:{id:item.id}})}/></AppCard>}
     ListEmptyComponent={<EmptyState title="Brak obserwacji" description="Rozpocznij demonstrację lub wyczyść filtry." icon={<ScanLine color={colors.muted} size={32}/>}/>}
   /></SafeAreaView>;
@@ -31,15 +34,38 @@ export function InventoryScreen() {
 export function SignDetailsScreen() {
   const router=useRouter();
   const {id}=useLocalSearchParams<{id?:string}>();
-  const {state,dispatch}=useInventory();
+  const {state,dispatch,busy}=useInventory();
+  const [editing,setEditing]=useState(false);
+  const [photoBusy,setPhotoBusy]=useState(false);
+  const [imageError,setImageError]=useState(false);
   const o=allObservations(state.sessions).find(x=>x.id===id);
   const session=state.sessions.find(s=>s.id===o?.sessionId);
+  const uri=photoUri(o?.imageReference);
+  async function changePhoto(){
+    if(!o||photoBusy)return;
+    setPhotoBusy(true);let ref:string|undefined;
+    try{
+      ref=await pickPhoto();
+      if(ref){
+        if(!await dispatch({type:'photo',id:o.id,reference:ref})){removePhoto(ref);ref=undefined;Alert.alert('Nie zapisano zdjęcia','Spróbuj ponownie.');}
+        setImageError(false);
+      }
+    }catch(e){if(ref){try{removePhoto(ref);}catch{}}Alert.alert('Błąd zdjęcia',String(e));}
+    finally{setPhotoBusy(false);}
+  }
   return <ScreenContainer><ScreenHeader title="Szczegóły znaku" subtitle="Karta obserwacji" onBack={()=>router.back()}/>
     {o?<><AppCard><Badge label="DEMO · SYMULACJA"/><View style={{alignItems:'center',padding:12}}><SignGraphic code={o.signCode} value={o.value} size={120}/></View><Text variant="headlineSmall">{o.signCode} · {o.signName}</Text><Text style={styles.muted}>{categories[o.category]}</Text><VerificationIndicator observation={o}/>
-      <Text>Symulowana pewność: {Math.round(o.confidence*100)}%</Text><Text>Wykryto: {formatDate(o.detectedAt)}</Text><Text>Źródło: {o.source==='simulation'?'Symulacja':'Edge AI'}</Text></AppCard>
-      <AppCard><MapPin size={24} color={colors.primaryLight}/><Text variant="titleMedium">Lokalizacja demonstracyjna</Text><Text>Szerokość: {o.latitude.toFixed(6)}</Text><Text>Długość: {o.longitude.toFixed(6)}</Text><Text style={styles.muted}>Współrzędne przykładowe, nie pochodzą z GPS telefonu.</Text></AppCard>
+      <Text>{o.corrected?'Pewność pierwotnej detekcji (korekta ręczna)':'Symulowana pewność'}: {Math.round(o.confidence*100)}%</Text><Text>Wykryto: {formatDate(o.detectedAt)}</Text><Text>Źródło: {o.source==='simulation'?'Symulacja':'Edge AI'}</Text></AppCard>
+      <AppCard><MapPin size={24} color={colors.primaryLight}/><Text variant="titleMedium">Lokalizacja demonstracyjna</Text><Text>Szerokość: {o.latitude?.toFixed(6)??'—'}</Text><Text>Długość: {o.longitude?.toFixed(6)??'—'}</Text><Text style={styles.muted}>Współrzędne przykładowe, nie pochodzą z GPS telefonu.</Text></AppCard>
       {session&&<AppCard><Text variant="titleMedium">Powiązany przejazd</Text><Text>{session.name}</Text><AppButton label="Szczegóły przejazdu" secondary onPress={()=>router.push({pathname:'/session-details',params:{id:session.id}})}/></AppCard>}
-      <AppCard><Text variant="titleMedium">Weryfikacja obserwacji</Text><AppButton label="Potwierdź obserwację" disabled={o.verificationStatus==='confirmed'} onPress={()=>dispatch({type:'verify',id:o.id,status:'confirmed'})}/><AppButton label="Odrzuć obserwację" secondary disabled={o.verificationStatus==='rejected'} onPress={()=>dispatch({type:'verify',id:o.id,status:'rejected'})}/><AppButton label="Przywróć do weryfikacji" secondary disabled={o.verificationStatus==='pending'} onPress={()=>dispatch({type:'verify',id:o.id,status:'pending'})}/></AppCard>
+      <AppCard><Text variant="titleMedium">Notatki i zdjęcie</Text><Text>{o.notes||'Brak notatek'}</Text><Text>Aktualizacja: {formatDate(o.updatedAt)}</Text>
+      {uri&&!imageError?<Image source={{uri}} style={{width:'100%',height:220,borderRadius:8}} resizeMode="contain" onError={()=>setImageError(true)}/>:<Text>{o.imageReference?'Plik zdjęcia niedostępny':'Brak zdjęcia'}</Text>}
+      <Text style={styles.muted}>Zdjęcie dodane ręcznie z galerii, nie jest dowodem detekcji AI.</Text>
+      <AppButton label={o.imageReference?'Zmień zdjęcie':'Dodaj zdjęcie'} disabled={photoBusy||busy} onPress={()=>void changePhoto()}/>
+      {!!o.imageReference&&<AppButton secondary label="Usuń zdjęcie" disabled={photoBusy||busy} onPress={()=>Alert.alert('Usunąć zdjęcie?','Powiązany plik zostanie usunięty.',[{text:'Anuluj',style:'cancel'},{text:'Usuń',style:'destructive',onPress:()=>void dispatch({type:'photo',id:o.id})}])}/>}
+      </AppCard>
+      {editing?<ObservationEditor observation={o} onClose={()=>setEditing(false)}/>:<AppButton label="Edytuj obserwację" secondary onPress={()=>setEditing(true)}/>}
+      <AppCard><Text variant="titleMedium">Weryfikacja obserwacji</Text><AppButton label="Potwierdź obserwację" disabled={busy||o.verificationStatus==='confirmed'} onPress={()=>dispatch({type:'verify',id:o.id,status:'confirmed'})}/><AppButton label="Odrzuć obserwację" secondary disabled={busy||o.verificationStatus==='rejected'} onPress={()=>dispatch({type:'verify',id:o.id,status:'rejected'})}/><AppButton label="Przywróć do weryfikacji" secondary disabled={busy||o.verificationStatus==='pending'} onPress={()=>dispatch({type:'verify',id:o.id,status:'pending'})}/></AppCard>
     </>:<EmptyState title="Nie znaleziono obserwacji" description="Wróć do rejestru i wybierz istniejący znak."/>}
   </ScreenContainer>;
 }

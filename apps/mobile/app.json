@@ -26,6 +26,14 @@
           "imageWidth": 160,
           "backgroundColor": "#0F172A"
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Zezwól na wybieranie zdjęć obserwacji.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ],
     "scheme": "roadsign",

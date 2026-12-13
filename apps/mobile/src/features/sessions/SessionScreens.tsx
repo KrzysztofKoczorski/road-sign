@@ -1,3 +1,4 @@
+import { confirmCsv } from '../../services/export/shareCsv';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,7 +29,7 @@ export function SessionsScreen() {
 }
 export function SessionSetupScreen() {
   const router=useRouter();
-  const {state,dispatch}=useInventory();
+  const {state,dispatch,busy}=useInventory();
   const [name,setName]=useState('');
   const active=currentSession(state);
   const {demo}=useLocalSearchParams<{demo?:string}>();
@@ -36,17 +37,17 @@ export function SessionSetupScreen() {
     <TextInput mode="outlined" label="Nazwa przejazdu (opcjonalna)" value={name} onChangeText={setName} maxLength={100} disabled={!!active}/>
     <AppCard><Badge label="WYBRANY · DEMO"/><Text variant="titleLarge">Tryb demonstracyjny</Text><Text style={styles.muted}>Powtarzalna symulacja znaków, pozycji i dystansu. Bez kamery, GPS, modelu AI oraz połączenia z internetem.</Text><StatusIndicator label="Gotowy do uruchomienia" tone="success"/></AppCard>
     <AppCard><StatusIndicator label="Dostępny w etapie 4" tone="warning"/><Text variant="titleMedium">Rzeczywista inwentaryzacja</Text><Text style={styles.muted}>Wymaga kamery, GPS i lokalnego modelu AI.</Text><AppButton label="Niedostępny" disabled secondary/></AppCard>
-    <AppButton label={active?'Wróć do istniejącej sesji':'Rozpocznij demonstrację'} onPress={()=>{if(!active)dispatch({type:'start',name,now:Date.now()});router.replace('/active-session');}}/>
+    <AppButton label={active?'Wróć do istniejącej sesji':'Rozpocznij demonstrację'} disabled={busy} onPress={async()=>{if(active||await dispatch({type:'start',name,now:Date.now()}))router.replace('/active-session');}}/>
   </ScreenContainer>;
 }
 export function ActiveSessionScreen() {
   const router=useRouter();
-  const {state,dispatch}=useInventory();
+  const {state,dispatch,busy}=useInventory();
   const session=currentSession(state);
   if(!session)return <ScreenContainer><ScreenHeader title="Sesja przejazdu" onBack={()=>router.back()}/><EmptyState title="Brak aktywnej sesji" description="Rozpocznij nowy przejazd."/><AppButton label="Nowy przejazd" onPress={()=>router.replace('/session-setup')}/></ScreenContainer>;
   const last=session.observations.at(-1);
   const paused=session.status==='paused';
-  const finish=()=>{dispatch({type:'finish',id:session.id,now:Date.now()});router.replace({pathname:'/session-summary',params:{id:session.id}});};
+  const finish=async()=>{if(await dispatch({type:'finish',id:session.id,now:Date.now()}))router.replace({pathname:'/session-summary',params:{id:session.id}});};
   return <SafeAreaView style={styles.screen}><ScrollView style={{flex:1}} contentContainerStyle={styles.content}>
     <ScreenHeader title="Sesja przejazdu" subtitle={session.name} onBack={()=>router.dismissTo('/')}/>
     <Badge label="TRYB DEMONSTRACYJNY"/><DemoPreview observation={last}/>
@@ -55,9 +56,9 @@ export function ActiveSessionScreen() {
       <Text variant="titleSmall">Ostatnia obserwacja</Text><Text style={styles.muted}>{last?last.signCode+' · '+last.signName+' · '+Math.round(last.confidence*100)+'% (demo)':'Oczekiwanie na pierwszą symulowaną detekcję…'}</Text>
     </AppCard><Text style={styles.muted}>Po wyjściu z ekranu sesja pozostaje aktywna. W tle aplikacji symulacja nie nalicza czasu.</Text>
   </ScrollView><View style={styles.controls}>
-    <AppButton secondary label={paused?'Wznów':'Wstrzymaj'} onPress={()=>dispatch({type:paused?'resume':'pause',id:session.id,now:Date.now()})}/>
-    <AppButton label="Zakończ przejazd" onPress={finish}/>
-    <AppButton secondary label="Anuluj sesję" onPress={()=>Alert.alert('Anulować przejazd?','Dotychczasowe obserwacje pozostaną w historii jako anulowana sesja.',[{text:'Wróć',style:'cancel'},{text:'Anuluj sesję',style:'destructive',onPress:()=>{dispatch({type:'cancel',id:session.id,now:Date.now()});router.dismissTo('/');}}])}/>
+    <AppButton secondary label={paused?'Wznów':'Wstrzymaj'} disabled={busy} onPress={()=>dispatch({type:paused?'resume':'pause',id:session.id,now:Date.now()})}/>
+    <AppButton label="Zakończ przejazd" disabled={busy} onPress={finish}/>
+    <AppButton secondary label="Anuluj sesję" disabled={busy} onPress={()=>Alert.alert('Anulować przejazd?','Dotychczasowe obserwacje pozostaną w historii jako anulowana sesja.',[{text:'Wróć',style:'cancel'},{text:'Anuluj sesję',style:'destructive',onPress:async()=>{if(await dispatch({type:'cancel',id:session.id,now:Date.now()}))router.dismissTo('/');}}])}/>
   </View></SafeAreaView>;
 }
 function SessionFacts({session:s}: {session:DrivingSession}) {
@@ -85,7 +86,7 @@ export function SessionDetailsScreen() {
   const session=state.sessions.find(s=>s.id===id);
   return <ScreenContainer><ScreenHeader title="Szczegóły przejazdu" onBack={()=>router.back()}/>
     {session?<><SessionFacts session={session}/>{(session.status==='active'||session.status==='paused')&&<AppButton label="Wróć do sesji" onPress={()=>router.push('/active-session')}/>}
-    <AppCard><Text variant="titleMedium">Obserwacje ({session.observations.length})</Text>{session.observations.length?[...session.observations].reverse().map(o=><ObservationRow key={o.id} observation={o} onPress={()=>router.push({pathname:'/sign-details',params:{id:o.id}})}/>):<EmptyState title="Brak obserwacji" description="W tej sesji nie wykryto znaków."/>}</AppCard></>:<EmptyState title="Nie znaleziono przejazdu" description="Wróć do historii i wybierz istniejącą sesję."/>}
+    <AppButton label="Eksport przejazdu CSV" secondary onPress={()=>confirmCsv(session.observations,state.sessions)}/><AppCard><Text variant="titleMedium">Obserwacje ({session.observations.length})</Text>{session.observations.length?[...session.observations].reverse().map(o=><ObservationRow key={o.id} observation={o} onPress={()=>router.push({pathname:'/sign-details',params:{id:o.id}})}/>):<EmptyState title="Brak obserwacji" description="W tej sesji nie wykryto znaków."/>}</AppCard></>:<EmptyState title="Nie znaleziono przejazdu" description="Wróć do historii i wybierz istniejącą sesję."/>}
   </ScreenContainer>;
 }
 const styles=StyleSheet.create({screen:{flex:1,backgroundColor:colors.background},content:{padding:16,gap:12},controls:{paddingHorizontal:16,paddingBottom:8,paddingTop:8,gap:6,backgroundColor:colors.surface},muted:{color:colors.muted},metrics:{flexDirection:'row',flexWrap:'wrap',gap:4},line:{flexDirection:'row',justifyContent:'space-between'}});
