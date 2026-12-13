@@ -80,3 +80,7 @@ W szczegółach obserwacji można zmienić klasę, wartość B-33, status, wspó
 CSV: rejestr (wszystkie lub filtrowane), szczegóły przejazdu i ustawienia. UTF-8 BOM, średnik, CRLF, daty ISO, liczby z kropką, pola tekstowe zabezpieczone przed formułami; has_photo oznacza dostępność pliku, bez lokalnych ścieżek. Udostępnianie przez system. Odinstalowanie aplikacji lub wyczyszczenie jej danych może bezpowrotnie usunąć lokalne sesje i zdjęcia.
 
 Testy Node obejmują rzeczywisty schemat i operacje SQL przez node:sqlite, lecz nie testują natywnego mostka Expo. Weryfikacja wymaga uruchomienia npm ci, typecheck, npm test, expo:check, expo:config i android:bundle oraz smoke testu na Androidzie: restart, odzyskanie sesji, edycja, galeria, CSV i reset. Kamera, GPS i rzeczywista inferencja pozostają poza zakresem.
+
+## Etap 4 — kamera i GPS (w toku)
+
+Tryb LIVE ma rzeczywisty podgląd kamery i lokalizację na pierwszym planie, bez sztucznych obserwacji. Wymaga przebudowania development builda (`npm install`, `npm run android`). Pozostałe historyczne sekcje dokumentują poprzednie etapy. Model i inferencja nadal wymagają dostarczenia i weryfikacji. Patrz [integracja AI](docs/EDGE_AI.md).

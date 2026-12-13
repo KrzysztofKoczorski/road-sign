@@ -1,0 +1,7 @@
+# Etap 4 — integracja Edge AI (w toku)
+
+Expo Camera i Expo Location (linie SDK 54) wybrano zamiast VisionCamera ze względu na prosty podgląd i brak dostarczonego modelu. Na pierwszym planie, bez mikrofonu i bez lokalizacji w tle. Orientacja aplikacji jest pionowa. GPS odrzuca pozycje starsze niż 10 s, dokładność gorszą niż 30 m i skoki >65 m/s. Dystans jest przybliżony; pozycja telefonu nie jest pozycją znaku. Przy zajętej kolejce SQLite odcinek może zostać pominięty. Czas jest liczony w aktywnych sekundach procesu, nie podczas pauzy. Tryb LIVE nie generuje symulacji.
+
+Brak modelu w master (models/README.md, AI CLI bez detektora). Nie ma potwierdzonego formatu ani klas, dlatego runtime wymaga uzgodnienia z zespołem AI. Oczekiwane: ONNX lub LiteRT, suma SHA256, licencja, wersja, tensor wejściowy (nazwa, kształt, typ, RGB/BGR, normalizacja, resize/letterbox), tensor wyjściowy (format, confidence, układ boxów, NMS), mapowanie polskich znaków i znany obraz testowy z oczekiwanym wynikiem. Nie przypisywać B-33 wartości bez klasy wariantu.
+
+Weryfikacja: npm install, npm ci, npm run typecheck, npm test, npm run expo:check, npm run expo:config, npm run android:bundle, npm run android. Telefon: kamera, odmowa uprawnień, GPS, pauza, wyjście, tło, restart, tryb samolotowy. Następnie integracja modelu, detekcje, deduplikacja, zdjęcia oraz pomiary. Nie deklarować skuteczności bez testu rzeczywistego modelu.

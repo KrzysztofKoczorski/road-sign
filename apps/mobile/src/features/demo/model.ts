@@ -57,7 +57,8 @@ export function seedState(now = Date.now()): InventoryState {
 export type ObservationEdit = Pick<TrafficSignObservation, 'signCode' | 'signName' | 'category' | 'value' | 'latitude' | 'longitude' | 'notes' | 'verificationStatus'>;
 export const isDemoSession = (s: DrivingSession) => s.mode === 'demo' && s.observations.every(o => o.source === 'simulation');
 export type Action =
-  | { type: 'start'; name: string; now: number }
+  | { type: 'start'; name: string; now: number; mode?: SessionMode }
+  | { type: 'live-distance'; id: string; distance: number; now: number }
   | { type: 'tick'; now: number }
   | { type: 'pause' | 'resume' | 'finish' | 'cancel'; id: string; now: number }
   | { type: 'verify'; id: string; status: VerificationStatus }
@@ -68,11 +69,12 @@ export function inventoryReducer(state: InventoryState, action: Action): Invento
   const active = currentSession(state);
   if (action.type === 'start') {
     if (active) return state;
+    const mode=action.mode??'demo';
     let nextId=state.nextId;
-    while(state.sessions.some(s=>s.id==='demo-'+action.now+'-'+nextId))nextId++;
-    const session: DrivingSession = { id: 'demo-' + action.now + '-' + nextId,
+    while(state.sessions.some(s=>s.id===mode+'-'+action.now+'-'+nextId))nextId++;
+    const session: DrivingSession = { id: mode+'-'+action.now+'-'+nextId,
       name: action.name.trim() || 'Przejazd ' + formatDate(new Date(action.now).toISOString()),
-      mode: 'demo', status: 'active', startedAt: new Date(action.now).toISOString(), finishedAt: null,
+      mode, status: 'active', startedAt: new Date(action.now).toISOString(), finishedAt: null,
       duration: 0, distance: 0, observations: [], createdAt: new Date(action.now).toISOString(), updatedAt: new Date(action.now).toISOString() };
     return { sessions: [session, ...state.sessions], nextId: nextId + 1 };
   }
@@ -90,11 +92,16 @@ export function inventoryReducer(state: InventoryState, action: Action): Invento
   if (action.type === 'tick') {
     if (active.status !== 'active') return state;
     const duration = active.duration + 1;
+    if(active.mode==='live') return {...state,sessions:state.sessions.map(s=>s.id===active.id?{...s,duration,updatedAt:new Date(action.now).toISOString()}:s)};
     const observations = duration % 5 === 0 ? [...active.observations, observation(active.id, active.observations.length, action.now)] : active.observations;
     updated = {...active, duration, distance: duration * 0.0125, observations};
   } else {
     if (action.id !== active.id) return state;
-    if (action.type === 'pause' && active.status === 'active') updated = {...active, status:'paused'};
+    if(action.type==='live-distance') {
+      if(active.mode!=='live'||active.status!=='active'||!Number.isFinite(action.distance)||action.distance<=0||action.distance>1)return state;
+      updated={...active,distance:active.distance+action.distance};
+    }
+    else if (action.type === 'pause' && active.status === 'active') updated = {...active, status:'paused'};
     else if (action.type === 'resume' && active.status === 'paused') updated = {...active, status:'active'};
     else if (action.type === 'finish' || action.type === 'cancel') updated = {...active, status: action.type === 'finish' ? 'completed' : 'cancelled', finishedAt: new Date(action.now).toISOString()};
     else return state;

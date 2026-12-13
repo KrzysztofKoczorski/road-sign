@@ -32,11 +32,13 @@ export function InventoryProvider({children}: {children: ReactNode}) {
   useEffect(()=>{void boot();},[boot]);
   const dispatch=useCallback((action:Action):Promise<boolean>=>{
     // A user operation may follow an in-flight tick, but duplicate user mutations are blocked.
-    if(!usable.current || (action.type==='tick' ? pending.current>0 : userPending.current)) return Promise.resolve(false);
+    const automatic=action.type==='tick'||action.type==='live-distance';
+    if(!usable.current || (automatic ? pending.current>0 : userPending.current)) return Promise.resolve(false);
     pending.current++;
-    if(action.type!=='tick'){userPending.current=true;setBusy(true);}
+    if(!automatic){userPending.current=true;setBusy(true);}
     const operation=queue.current.then(async()=>{
       if(!db.current||!usable.current) return false;
+      if(automatic && AppState.currentState!=='active')return false;
       const previous=latest.current;
       const next=inventoryReducer(previous,action);
       if(next===previous)return false;
@@ -57,16 +59,20 @@ export function InventoryProvider({children}: {children: ReactNode}) {
         }
       }
       return true;
-    }).finally(()=>{pending.current--;if(action.type!=='tick'){userPending.current=false;setBusy(false);}});
+    }).finally(()=>{pending.current--;if(!automatic){userPending.current=false;setBusy(false);}});
     queue.current=operation.catch(()=>undefined);
     return operation;
   },[]);
   const active=currentSession(state);
   useEffect(()=>{
-    const sub=AppState.addEventListener('change',next=>setForeground(next==='active'));
+    const sub=AppState.addEventListener('change',next=>{
+      setForeground(next==='active');
+      const s=currentSession(latest.current);
+      if(next!=='active'&&s?.mode==='live'&&s.status==='active')void dispatch({type:'pause',id:s.id,now:Date.now()});
+    });
     setForeground(AppState.currentState==='active');
     return ()=>sub.remove();
-  },[]);
+  },[dispatch]);
   const running=active?.status==='active';
   const sessionId=active?.id;
   useEffect(()=>{
