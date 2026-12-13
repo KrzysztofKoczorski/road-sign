@@ -3,17 +3,32 @@
     "name": "RoadSign Edge Inventory",
     "slug": "roadsign-edge-inventory",
     "version": "0.1.0",
-    "orientation": "default",
-    "userInterfaceStyle": "automatic",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "platforms": [
       "android"
     ],
     "android": {
-      "package": "pl.roadsign.inventory"
+      "package": "pl.roadsign.inventory",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/splash.png",
+        "backgroundColor": "#0F172A"
+      }
     },
     "plugins": [
-      "expo-dev-client"
-    ]
+      "expo-dev-client",
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash.png",
+          "imageWidth": 160,
+          "backgroundColor": "#0F172A"
+        }
+      ]
+    ],
+    "scheme": "roadsign",
+    "icon": "./assets/images/icon.png"
   }
 }
