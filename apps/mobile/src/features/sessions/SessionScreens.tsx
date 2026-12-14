@@ -1,5 +1,6 @@
 import { confirmCsv } from '../../services/export/shareCsv';
 import { useState } from 'react';
+import { LiveCapture, LiveReadiness } from '../capture/LiveCapture';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,11 +18,13 @@ export function SessionsScreen() {
   const {state} = useInventory();
   const [query,setQuery] = useState('');
   const [status,setStatus] = useState<SessionStatus>();
-  const items = filterSessions(state.sessions,query,status);
+  const [mode,setMode]=useState<'demo'|'live'>();
+  const items = filterSessions(state.sessions.filter(s=>!mode||s.mode===mode),query,status);
   const active = currentSession(state);
-  return <ScreenContainer tab><ScreenHeader title="Przejazdy" subtitle="Historia sesji demonstracyjnych"/>
+  return <ScreenContainer tab><ScreenHeader title="Przejazdy" subtitle="Historia sesji DEMO i LIVE"/>
     <AppButton label={active?'Wróć do sesji':'Nowy przejazd'} onPress={()=>router.push(active?'/active-session':'/session-setup')}/>
     <Searchbar placeholder="Szukaj przejazdu" value={query} onChangeText={setQuery}/>
+    <FilterChips<'demo'|'live'> options={[{value:'demo',label:'DEMO'},{value:'live',label:'LIVE'}]} value={mode} onChange={setMode}/>
     <FilterChips options={(Object.keys(sessionLabels) as SessionStatus[]).map(value=>({value,label:sessionLabels[value]}))} value={status} onChange={setStatus}/>
     <Text style={{color:colors.muted}}>Wyniki: {items.length}</Text>
     <AppCard>{items.length?items.map(s=><SessionRow key={s.id} session={s} onPress={()=>router.push({pathname:'/session-details',params:{id:s.id}})}/>):<EmptyState title="Brak przejazdów" description="Rozpocznij sesję lub zmień filtry." icon={<Route color={colors.muted} size={32}/>}/>}</AppCard>
@@ -31,13 +34,15 @@ export function SessionSetupScreen() {
   const router=useRouter();
   const {state,dispatch,busy}=useInventory();
   const [name,setName]=useState('');
+  const [mode,setMode]=useState<'demo'|'live'>('demo');
+  const [liveReady,setLiveReady]=useState(false);
   const active=currentSession(state);
   const {demo}=useLocalSearchParams<{demo?:string}>();
   return <ScreenContainer><ScreenHeader title={demo==='1'?'Demonstracja':'Nowy przejazd'} subtitle="Przygotowanie sesji" onBack={()=>router.back()}/>
     <TextInput mode="outlined" label="Nazwa przejazdu (opcjonalna)" value={name} onChangeText={setName} maxLength={100} disabled={!!active}/>
-    <AppCard><Badge label="WYBRANY · DEMO"/><Text variant="titleLarge">Tryb demonstracyjny</Text><Text style={styles.muted}>Powtarzalna symulacja znaków, pozycji i dystansu. Bez kamery, GPS, modelu AI oraz połączenia z internetem.</Text><StatusIndicator label="Gotowy do uruchomienia" tone="success"/></AppCard>
-    <AppCard><StatusIndicator label="Dostępny w etapie 4" tone="warning"/><Text variant="titleMedium">Rzeczywista inwentaryzacja</Text><Text style={styles.muted}>Wymaga kamery, GPS i lokalnego modelu AI.</Text><AppButton label="Niedostępny" disabled secondary/></AppCard>
-    <AppButton label={active?'Wróć do istniejącej sesji':'Rozpocznij demonstrację'} disabled={busy} onPress={async()=>{if(active||await dispatch({type:'start',name,now:Date.now()}))router.replace('/active-session');}}/>
+    <AppCard><Badge label={mode==='demo'?'WYBRANY · DEMO':'DEMO'}/><AppButton secondary label="Wybierz DEMO" disabled={!!active} onPress={()=>setMode('demo')}/><Text variant="titleLarge">Tryb demonstracyjny</Text><Text style={styles.muted}>Powtarzalna symulacja znaków, pozycji i dystansu. Bez kamery, GPS, modelu AI oraz połączenia z internetem.</Text><StatusIndicator label="Gotowy do uruchomienia" tone="success"/></AppCard>
+    <AppCard><Badge label={mode==='live'?'WYBRANY · LIVE':'LIVE'}/><Text variant="titleMedium">Rzeczywista sesja</Text><AppButton label="Wybierz LIVE" disabled={!!active} secondary onPress={()=>setMode('live')}/></AppCard>{mode==='live'&&!active&&<LiveReadiness onReady={setLiveReady}/>}
+    <AppButton label={active?'Wróć do istniejącej sesji':mode==='live'?'Rozpocznij LIVE':'Rozpocznij demonstrację'} disabled={busy||(!active&&mode==='live'&&!liveReady)} onPress={async()=>{if(active||await dispatch({type:'start',name,mode,now:Date.now()}))router.replace('/active-session');}}/>
   </ScreenContainer>;
 }
 export function ActiveSessionScreen() {
@@ -50,11 +55,11 @@ export function ActiveSessionScreen() {
   const finish=async()=>{if(await dispatch({type:'finish',id:session.id,now:Date.now()}))router.replace({pathname:'/session-summary',params:{id:session.id}});};
   return <SafeAreaView style={styles.screen}><ScrollView style={{flex:1}} contentContainerStyle={styles.content}>
     <ScreenHeader title="Sesja przejazdu" subtitle={session.name} onBack={()=>router.dismissTo('/')}/>
-    <Badge label="TRYB DEMONSTRACYJNY"/><DemoPreview observation={last}/>
-    <AppCard><StatusIndicator label={paused?'Wstrzymano':'Symulacja aktywna'} tone={paused?'warning':'success'}/>
-      <View style={styles.metrics}><Metric label="Czas aktywny" value={formatDuration(session.duration)}/><Metric label="Dystans demo" value={formatDistance(session.distance)}/><Metric label="Obserwacje" value={String(session.observations.length)}/></View>
-      <Text variant="titleSmall">Ostatnia obserwacja</Text><Text style={styles.muted}>{last?last.signCode+' · '+last.signName+' · '+Math.round(last.confidence*100)+'% (demo)':'Oczekiwanie na pierwszą symulowaną detekcję…'}</Text>
-    </AppCard><Text style={styles.muted}>Po wyjściu z ekranu sesja pozostaje aktywna. W tle aplikacji symulacja nie nalicza czasu.</Text>
+    <Badge label={session.mode==='demo'?'TRYB DEMONSTRACYJNY':'LIVE · EDGE INVENTORY'}/>{session.mode==='demo'?<DemoPreview observation={last}/>:<LiveCapture session={session}/>}
+    <AppCard><StatusIndicator label={paused?'Wstrzymano':session.mode==='demo'?'Symulacja aktywna':'Sesja LIVE aktywna'} tone={paused?'warning':'success'}/>
+      <View style={styles.metrics}><Metric label="Czas aktywny" value={formatDuration(session.duration)}/><Metric label={session.mode==='demo'?'Dystans demo':'Dystans GPS'} value={formatDistance(session.distance)}/><Metric label="Obserwacje" value={String(session.observations.length)}/></View>
+      <Text variant="titleSmall">Ostatnia obserwacja</Text><Text style={styles.muted}>{last?last.signCode+' · '+last.signName+' · '+Math.round(last.confidence*100)+'%'+(session.mode==='demo'?' (demo)':''):session.mode==='demo'?'Oczekiwanie na pierwszą symulowaną detekcję…':'Brak obserwacji AI'}</Text>
+    </AppCard><Text style={styles.muted}>{session.mode==='demo'?'Po wyjściu z ekranu symulacja pozostaje aktywna; w tle nie nalicza czasu.':'Kamera i GPS działają tylko na aktywnym ekranie. Po opuszczeniu sesja jest wstrzymywana.'}</Text>
   </ScrollView><View style={styles.controls}>
     <AppButton secondary label={paused?'Wznów':'Wstrzymaj'} disabled={busy} onPress={()=>dispatch({type:paused?'resume':'pause',id:session.id,now:Date.now()})}/>
     <AppButton label="Zakończ przejazd" disabled={busy} onPress={finish}/>
@@ -63,9 +68,9 @@ export function ActiveSessionScreen() {
 }
 function SessionFacts({session:s}: {session:DrivingSession}) {
   const stats=statistics([s]);
-  return <><AppCard><Badge label="DEMO · DANE SYMULOWANE"/><Text variant="titleLarge">{s.name}</Text><StatusIndicator label={sessionLabels[s.status]} tone={s.status==='completed'?'success':s.status==='cancelled'?'error':'warning'}/>
+  return <><AppCard><Badge label={s.mode==='demo'?'DEMO · DANE SYMULOWANE':'LIVE · DANE RZECZYWISTE'}/><Text variant="titleLarge">{s.name}</Text><StatusIndicator label={sessionLabels[s.status]} tone={s.status==='completed'?'success':s.status==='cancelled'?'error':'warning'}/>
     <Text style={styles.muted}>Start: {formatDate(s.startedAt)}</Text><Text style={styles.muted}>Koniec: {s.finishedAt?formatDate(s.finishedAt):'—'}</Text>
-    <View style={styles.metrics}><Metric label="Czas aktywny" value={formatDuration(s.duration)}/><Metric label="Dystans" value={formatDistance(s.distance)}/><Metric label="Obserwacje" value={String(stats.count)}/><Metric label="Śr. pewność demo" value={stats.average===null?'—':Math.round(stats.average*100)+'%'}/><Metric label="Do weryfikacji" value={String(stats.pending)}/></View></AppCard>
+    <View style={styles.metrics}><Metric label="Czas aktywny" value={formatDuration(s.duration)}/><Metric label="Dystans" value={formatDistance(s.distance)}/><Metric label="Obserwacje" value={String(stats.count)}/><Metric label="Śr. pewność" value={stats.average===null?'—':Math.round(stats.average*100)+'%'}/><Metric label="Do weryfikacji" value={String(stats.pending)}/></View></AppCard>
     <AppCard><Text variant="titleMedium">Kategorie znaków</Text>{stats.byCategory.map(x=><View key={x.category} style={styles.line}><Text>{categories[x.category]}</Text><Text>{x.count}</Text></View>)}</AppCard></>;
 }
 export function SessionSummaryScreen() {

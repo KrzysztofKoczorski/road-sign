@@ -4,10 +4,12 @@ export type ObservationSource = 'simulation' | 'edge-ai';
 export type SessionMode = 'demo' | 'live';
 export type SignCategory = 'warning' | 'prohibition' | 'mandatory' | 'information';
 export interface SignDefinition { code: string; name: string; category: SignCategory; value?: number }
+export interface BoundingBox { x:number; y:number; width:number; height:number }
 export interface TrafficSignObservation {
   id: string; sessionId: string; signCode: string; signName: string; category: SignCategory;
   confidence: number; detectedAt: string; latitude: number | null; longitude: number | null;
   verificationStatus: VerificationStatus; source: ObservationSource; imageReference?: string; value?: number; notes?: string; createdAt: string; updatedAt: string; corrected?: boolean;
+  modelVersion?:string; modelClassId?:number; gpsAccuracyMeters?:number; gpsTimestamp?:string; gpsStatus?:'missing'|'stale'|'low-accuracy'|'ready'; boundingBox?:BoundingBox; imageSource?:'camera'|'manual';
 }
 export interface DrivingSession {
   id: string; name: string; mode: SessionMode; status: SessionStatus;
@@ -57,7 +59,9 @@ export function seedState(now = Date.now()): InventoryState {
 export type ObservationEdit = Pick<TrafficSignObservation, 'signCode' | 'signName' | 'category' | 'value' | 'latitude' | 'longitude' | 'notes' | 'verificationStatus'>;
 export const isDemoSession = (s: DrivingSession) => s.mode === 'demo' && s.observations.every(o => o.source === 'simulation');
 export type Action =
-  | { type: 'start'; name: string; now: number }
+  | { type: 'start'; name: string; now: number; mode?: SessionMode }
+  | { type: 'live-distance'; id: string; distance: number; now: number }
+  | { type: 'live-observation'; id: string; observation: TrafficSignObservation; now: number }
   | { type: 'tick'; now: number }
   | { type: 'pause' | 'resume' | 'finish' | 'cancel'; id: string; now: number }
   | { type: 'verify'; id: string; status: VerificationStatus }
@@ -68,11 +72,12 @@ export function inventoryReducer(state: InventoryState, action: Action): Invento
   const active = currentSession(state);
   if (action.type === 'start') {
     if (active) return state;
+    const mode=action.mode??'demo';
     let nextId=state.nextId;
-    while(state.sessions.some(s=>s.id==='demo-'+action.now+'-'+nextId))nextId++;
-    const session: DrivingSession = { id: 'demo-' + action.now + '-' + nextId,
+    while(state.sessions.some(s=>s.id===mode+'-'+action.now+'-'+nextId))nextId++;
+    const session: DrivingSession = { id: mode+'-'+action.now+'-'+nextId,
       name: action.name.trim() || 'Przejazd ' + formatDate(new Date(action.now).toISOString()),
-      mode: 'demo', status: 'active', startedAt: new Date(action.now).toISOString(), finishedAt: null,
+      mode, status: 'active', startedAt: new Date(action.now).toISOString(), finishedAt: null,
       duration: 0, distance: 0, observations: [], createdAt: new Date(action.now).toISOString(), updatedAt: new Date(action.now).toISOString() };
     return { sessions: [session, ...state.sessions], nextId: nextId + 1 };
   }
@@ -84,17 +89,27 @@ export function inventoryReducer(state: InventoryState, action: Action): Invento
   }
   if ((action.type === 'verify' || action.type === 'edit' || action.type === 'photo') && !state.sessions.some(s=>s.observations.some(o=>o.id===action.id))) return state;
   if (action.type === 'verify' || action.type === 'edit' || action.type === 'photo') return { ...state, sessions: state.sessions.map(s => s.observations.some(o => o.id === action.id)
-    ? {...s, observations: s.observations.map(o => o.id === action.id ? {...o, ...(action.type === 'verify' ? {verificationStatus: action.status} : action.type === 'photo' ? {imageReference: action.reference} : {...action.changes, corrected: o.corrected || o.signCode !== action.changes.signCode || o.value !== action.changes.value}), updatedAt: new Date().toISOString()} : o)} : s) };
+    ? {...s, observations: s.observations.map(o => o.id === action.id ? {...o, ...(action.type === 'verify' ? {verificationStatus: action.status} : action.type === 'photo' ? {imageReference: action.reference,imageSource:action.reference?'manual' as const:undefined} : {...action.changes, corrected: o.corrected || o.signCode !== action.changes.signCode || o.value !== action.changes.value}), updatedAt: new Date().toISOString()} : o)} : s) };
   if (!active) return state;
   let updated: DrivingSession;
   if (action.type === 'tick') {
     if (active.status !== 'active') return state;
     const duration = active.duration + 1;
+    if(active.mode==='live') return {...state,sessions:state.sessions.map(s=>s.id===active.id?{...s,duration,updatedAt:new Date(action.now).toISOString()}:s)};
     const observations = duration % 5 === 0 ? [...active.observations, observation(active.id, active.observations.length, action.now)] : active.observations;
     updated = {...active, duration, distance: duration * 0.0125, observations};
   } else {
     if (action.id !== active.id) return state;
-    if (action.type === 'pause' && active.status === 'active') updated = {...active, status:'paused'};
+    if(action.type==='live-observation') {
+      const o=action.observation,b=o.boundingBox;
+      if(active.mode!=='live'||active.status!=='active'||o.sessionId!==active.id||o.source!=='edge-ai'||o.verificationStatus!=='pending'||!o.modelVersion||!Number.isInteger(o.modelClassId)||!Number.isFinite(o.confidence)||o.confidence<0||o.confidence>1||!b||![b.x,b.y,b.width,b.height].every(Number.isFinite)||b.x<0||b.y<0||b.width<=0||b.height<=0||b.x+b.width>1.000001||b.y+b.height>1.000001||((o.latitude===null)!==(o.longitude===null))||(o.latitude!==null&&(!Number.isFinite(o.latitude)||Math.abs(o.latitude)>90))||(o.longitude!==null&&(!Number.isFinite(o.longitude)||Math.abs(o.longitude)>180))||state.sessions.some(s=>s.observations.some(x=>x.id===o.id)))return state;
+      updated={...active,observations:[...active.observations,o]};
+    }
+    else if(action.type==='live-distance') {
+      if(active.mode!=='live'||active.status!=='active'||!Number.isFinite(action.distance)||action.distance<=0||action.distance>1)return state;
+      updated={...active,distance:active.distance+action.distance};
+    }
+    else if (action.type === 'pause' && active.status === 'active') updated = {...active, status:'paused'};
     else if (action.type === 'resume' && active.status === 'paused') updated = {...active, status:'active'};
     else if (action.type === 'finish' || action.type === 'cancel') updated = {...active, status: action.type === 'finish' ? 'completed' : 'cancelled', finishedAt: new Date(action.now).toISOString()};
     else return state;

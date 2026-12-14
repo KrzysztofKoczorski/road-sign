@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const fs=require('node:fs');
+const path=require('node:path');
+const ts=require('typescript');
+const mod={exports:{}};
+new Function('exports','require','module',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/features/detection/contract.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod.exports,require,mod);
+const {validateManifest,preprocessRgba,decodeDetections,Deduplicator,iou}=mod.exports;
+const manifest={schemaVersion:1,name:'TEST ONLY',version:'test',format:'onnx',runtime:'onnxruntime-react-native',sizeBytes:1,license:'test',input:{name:'images',width:32,height:32,layout:'NCHW',dtype:'float32',color:'RGB',normalization:'zero-one',resize:'stretch'},output:{name:'out',format:'xyxy-score-class',coordinates:'pixels',nms:false},confidenceThreshold:.5,iouThreshold:.45,classes:[{id:0,code:'A-7',name:'Test',category:'warning'}]};
+test('reject invalid manifest and class mappings',()=>{assert.throws(()=>validateManifest({...manifest,sizeBytes:0}));assert.throws(()=>validateManifest({...manifest,classes:[...manifest.classes,...manifest.classes]}));assert.equal(validateManifest(manifest),manifest);});
+test('synthetic RGBA -> float NCHW; not a model test',()=>{const pixels=new Uint8Array(32*32*4);pixels[0]=255;pixels[1]=128;const x=preprocessRgba(pixels,manifest);assert.deepEqual(x.dims,[1,3,32,32]);assert.equal(x.data[0],1);assert.ok(Math.abs(x.data[1024]-128/255)<1e-6);});
+test('synthetic output threshold, clipping, unknown class, NMS, track confirmation',()=>{const d=decodeDetections(Float32Array.from([-2,0,16,16,.9,0,0,0,16,16,.8,0,16,16,32,32,.8,0,0,0,10,10,.4,0,0,0,10,10,.9,99]),[5,6],manifest);assert.equal(d.length,2);assert.equal(d[0].box.x,0);assert.equal(iou(d[0].box,d[1].box),0);const t=new Deduplicator();assert.equal(t.update(d,0).length,0);const hits=t.update(d,1000);assert.equal(hits.length,2);hits.forEach(h=>t.markSaved(h.trackId));assert.equal(t.update(d,2000).length,0);});

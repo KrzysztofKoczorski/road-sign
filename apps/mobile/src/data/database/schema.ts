@@ -1,4 +1,4 @@
-export const schemaVersion = 1;
+export const schemaVersion = 2;
 export const schema = `
 CREATE TABLE driving_sessions (
  id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('demo','live')),
@@ -23,4 +23,17 @@ CREATE INDEX observations_detected ON traffic_sign_observations(detected_at);
 CREATE INDEX observations_verification ON traffic_sign_observations(verification_status);
 CREATE INDEX observations_category ON traffic_sign_observations(category);
 CREATE TABLE app_metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+`;
+
+export const migration2 = `
+ALTER TABLE traffic_sign_observations ADD COLUMN model_version TEXT;
+ALTER TABLE traffic_sign_observations ADD COLUMN model_class_id INTEGER;
+ALTER TABLE traffic_sign_observations ADD COLUMN gps_accuracy_meters REAL CHECK(gps_accuracy_meters >= 0);
+ALTER TABLE traffic_sign_observations ADD COLUMN gps_timestamp TEXT;
+ALTER TABLE traffic_sign_observations ADD COLUMN gps_status TEXT CHECK(gps_status IN ('missing','stale','low-accuracy','ready'));
+ALTER TABLE traffic_sign_observations ADD COLUMN bounding_box_x REAL CHECK(bounding_box_x BETWEEN 0 AND 1);
+ALTER TABLE traffic_sign_observations ADD COLUMN bounding_box_y REAL CHECK(bounding_box_y BETWEEN 0 AND 1);
+ALTER TABLE traffic_sign_observations ADD COLUMN bounding_box_width REAL CHECK(bounding_box_width > 0 AND bounding_box_width <= 1);
+ALTER TABLE traffic_sign_observations ADD COLUMN bounding_box_height REAL CHECK(bounding_box_height > 0 AND bounding_box_height <= 1);
+ALTER TABLE traffic_sign_observations ADD COLUMN image_source TEXT CHECK(image_source IN ('camera','manual'));
 `;

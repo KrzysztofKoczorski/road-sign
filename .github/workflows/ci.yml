@@ -38,12 +38,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install --no-audit --no-fund
-          fi
+        run: npm ci
       - name: TypeScript
         run: npm run typecheck
       - name: Check Expo dependencies
@@ -54,6 +49,8 @@ jobs:
         run: npm run expo:config
       - name: Android bundle
         run: npm run android:bundle
+      - name: Android native project generation
+        run: npx expo prebuild --platform android --no-install
       - name: Dependency lockfile
         if: always()
         uses: actions/upload-artifact@v4
