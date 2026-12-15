@@ -2,7 +2,7 @@ export type BackendStatus = 'unconfigured' | 'checking' | 'available' | 'unavail
 export const apiUrl = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '');
 
 export class ApiError extends Error {
-  constructor(message: string, public readonly status?: number) {
+  constructor(message: string, public readonly status?: number, public readonly retryAfterMs?: number) {
     super(message);
     this.name = 'ApiError';
   }
@@ -25,7 +25,11 @@ export async function request(path: `/${string}`, options: ApiRequestOptions = {
     const requestHeaders = new Headers(headers);
     requestHeaders.set('Accept', 'application/json');
     const response = await fetch(`${apiUrl}${path}`, { ...init, signal: controller.signal, headers: requestHeaders });
-    if (!response.ok) throw new ApiError(`Błąd HTTP ${response.status}.`, response.status);
+    if (!response.ok) {
+      const value=response.headers.get('Retry-After');
+      const delay=value?(Number.isFinite(Number(value))?Number(value)*1000:Date.parse(value)-Date.now()):undefined;
+      throw new ApiError(`Błąd HTTP ${response.status}.`,response.status,delay!==undefined&&Number.isFinite(delay)?Math.max(0,delay):undefined);
+    }
     if (response.status === 204) return null;
     return await response.json();
   } catch (error) {
@@ -45,4 +49,19 @@ export async function checkHealth(signal?: AbortSignal): Promise<BackendStatus> 
   } catch {
     return 'unavailable';
   }
+}
+
+export async function checkReadiness(signal?: AbortSignal): Promise<BackendStatus> {
+  if(!apiUrl)return 'unconfigured';
+  try {
+    const value=await request('/ready',{signal}) as {status?:string;database?:string};
+    return value?.status==='ready'&&value.database==='available'?'available':'unavailable';
+  }catch{return 'unavailable';}
+}
+
+export async function syncRequest(path: `/${string}`, id: string, revision: number, token: string, options: ApiRequestOptions) {
+  const headers=new Headers(options.headers);
+  if(token)headers.set('Authorization','Bearer '+token);
+  const ack=await request(path,{...options,headers}) as {accepted?:boolean;id?:string;revision?:number};
+  if(ack?.accepted!==true||ack.id!==id||ack.revision!==revision)throw new ApiError('Nieprawidłowe potwierdzenie synchronizacji.',422);
 }

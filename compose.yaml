@@ -19,8 +19,14 @@ services:
     build: ./apps/api
     environment:
       DATABASE_URL: postgresql://roadsign:roadsign_dev@db:5432/roadsign
+      SYNC_TOKEN: ${SYNC_TOKEN:-}
+      ALLOW_INSECURE_LOCAL_SYNC: ${ALLOW_INSECURE_LOCAL_SYNC:-0}
+      IMAGE_DIRECTORY: /app/images
+      MAX_IMAGE_BYTES: ${MAX_IMAGE_BYTES:-15728640}
+    volumes:
+      - observation_images:/app/images
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${API_BIND_ADDRESS:-127.0.0.1}:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -32,3 +38,4 @@ services:
 
 volumes:
   postgres_data:
+  observation_images:

@@ -1,3 +1,5 @@
+import { syncLabel } from '../sync/useSync';
+import { apiUrl } from '../../services/api/client';
 import { confirmCsv } from '../../services/export/shareCsv';
 import { useState } from 'react';
 import { LiveCapture, LiveReadiness } from '../capture/LiveCapture';
@@ -68,10 +70,12 @@ export function ActiveSessionScreen() {
 }
 function SessionFacts({session:s}: {session:DrivingSession}) {
   const stats=statistics([s]);
+  const {sync}=useInventory();
+  const jobs=sync.jobs.filter(j=>j.session_id===s.id);
   return <><AppCard><Badge label={s.mode==='demo'?'DEMO · DANE SYMULOWANE':'LIVE · DANE RZECZYWISTE'}/><Text variant="titleLarge">{s.name}</Text><StatusIndicator label={sessionLabels[s.status]} tone={s.status==='completed'?'success':s.status==='cancelled'?'error':'warning'}/>
     <Text style={styles.muted}>Start: {formatDate(s.startedAt)}</Text><Text style={styles.muted}>Koniec: {s.finishedAt?formatDate(s.finishedAt):'—'}</Text>
     <View style={styles.metrics}><Metric label="Czas aktywny" value={formatDuration(s.duration)}/><Metric label="Dystans" value={formatDistance(s.distance)}/><Metric label="Obserwacje" value={String(stats.count)}/><Metric label="Śr. pewność" value={stats.average===null?'—':Math.round(stats.average*100)+'%'}/><Metric label="Do weryfikacji" value={String(stats.pending)}/></View></AppCard>
-    <AppCard><Text variant="titleMedium">Kategorie znaków</Text>{stats.byCategory.map(x=><View key={x.category} style={styles.line}><Text>{categories[x.category]}</Text><Text>{x.count}</Text></View>)}</AppCard></>;
+    <AppCard><Text variant="titleMedium">Synchronizacja</Text><StatusIndicator label={syncLabel(jobs)}/><Text>Obserwacje na serwerze: {jobs.filter(j=>j.kind==='observation'&&j.status==='synced').length}/{s.observations.length}</Text><Text>Zdjęcia oczekujące: {jobs.filter(j=>j.kind==='image'&&j.photo_reference&&j.status!=='synced').length}</Text>{jobs.length>0&&<AppButton secondary label="Synchronizuj przejazd" disabled={!apiUrl||sync.running} onPress={()=>void sync.run(s.id)}/>}</AppCard><AppCard><Text variant="titleMedium">Kategorie znaków</Text>{stats.byCategory.map(x=><View key={x.category} style={styles.line}><Text>{categories[x.category]}</Text><Text>{x.count}</Text></View>)}</AppCard></>;
 }
 export function SessionSummaryScreen() {
   const router=useRouter();

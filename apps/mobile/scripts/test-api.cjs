@@ -51,3 +51,32 @@ test('anulowane żądanie nie trafia do sieci', async () => {
   assert.equal(await api.checkHealth(controller.signal), 'unavailable');
   assert.equal(calls, 0);
 });
+
+test('readiness requires database status; health alone is not enough',async()=>{
+  assert.equal(await load('https://example.test',false,ok).checkReadiness(),'unavailable');
+  const ready=()=>new Response(JSON.stringify({status:'ready',database:'available'}),{status:200});
+  assert.equal(await load('https://example.test',false,ready).checkReadiness(),'available');
+});
+test('sync ACK must match exact entity and revision; bearer token is not an environment variable',async()=>{
+  const api=load('https://example.test',false,(_url,init)=>{
+    assert.equal(init.headers.get('Authorization'),'Bearer fixture');
+    assert.equal(init.method,'PUT');
+    return new Response(JSON.stringify({accepted:true,id:'id',revision:2}),{status:200});
+  });
+  await api.syncRequest('/api/v1/test','id',2,'fixture',{method:'PUT'});
+  await assert.rejects(api.syncRequest('/api/v1/test','id',3,'fixture',{method:'PUT'}),/Nieprawidłowe potwierdzenie/);
+});
+test('retry-after and transient/permanent HTTP policy',async()=>{
+  const api=load('https://example.test',false,()=>new Response(null,{status:429,headers:{'Retry-After':'60'}}));
+  const engine=ts.transpileModule(readFileSync(join(__dirname,'../src/services/sync/engine.ts'),'utf8'),
+    {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  const exports={};
+  vm.runInNewContext(engine,{exports,require:p=>p==='../api/client'?api:{}});
+  await assert.rejects(api.request('/test'),error=>{
+    assert.equal(error.status,429);assert.equal(error.retryAfterMs,60000);
+    assert.equal(exports.retryDelay(error,0),60000);return true;
+  });
+  assert.equal(exports.retryDelay(new api.ApiError('bad',422),0),undefined);
+  assert.equal(exports.retryDelay(new api.ApiError('offline'),100),300000);
+  assert.equal(exports.retryDelay(new api.ApiError('conflict',409),0),undefined);
+});

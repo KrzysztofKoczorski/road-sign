@@ -1,4 +1,4 @@
-export const schemaVersion = 2;
+export const schemaVersion = 3;
 export const schema = `
 CREATE TABLE driving_sessions (
  id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('demo','live')),
@@ -36,4 +36,22 @@ ALTER TABLE traffic_sign_observations ADD COLUMN bounding_box_y REAL CHECK(bound
 ALTER TABLE traffic_sign_observations ADD COLUMN bounding_box_width REAL CHECK(bounding_box_width > 0 AND bounding_box_width <= 1);
 ALTER TABLE traffic_sign_observations ADD COLUMN bounding_box_height REAL CHECK(bounding_box_height > 0 AND bounding_box_height <= 1);
 ALTER TABLE traffic_sign_observations ADD COLUMN image_source TEXT CHECK(image_source IN ('camera','manual'));
+`;
+
+export const migration3 = `
+CREATE TABLE sync_jobs (
+ kind TEXT NOT NULL CHECK(kind IN ('session','observation','image')),
+ entity_id TEXT NOT NULL, session_id TEXT NOT NULL REFERENCES driving_sessions(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL CHECK(revision > 0),
+ payload TEXT NOT NULL, photo_reference TEXT,
+ status TEXT NOT NULL CHECK(status IN ('pending','syncing','synced','failed')),
+ attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER NOT NULL DEFAULT 0,
+ last_error TEXT, updated_at TEXT NOT NULL, synced_at TEXT,
+ PRIMARY KEY(kind,entity_id)
+);
+CREATE INDEX sync_due ON sync_jobs(status,next_attempt_at);
+CREATE INDEX sync_session ON sync_jobs(session_id);
+INSERT INTO app_metadata(key,value) VALUES ('installation_id',
+ lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||
+ '-8'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))));
 `;

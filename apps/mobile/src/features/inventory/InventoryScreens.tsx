@@ -1,3 +1,4 @@
+import { syncLabel } from '../sync/useSync';
 import { ObservationEditor } from './ObservationEditor';
 import { confirmCsv } from '../../services/export/shareCsv';
 import { photoUri, pickPhoto, removePhoto } from '../../services/storage/photos';
@@ -36,7 +37,7 @@ export function InventoryScreen() {
 export function SignDetailsScreen() {
   const router=useRouter();
   const {id}=useLocalSearchParams<{id?:string}>();
-  const {state,dispatch,busy}=useInventory();
+  const {state,dispatch,busy,sync}=useInventory();
   const [editing,setEditing]=useState(false);
   const [photoBusy,setPhotoBusy]=useState(false);
   const [imageError,setImageError]=useState(false);
@@ -60,7 +61,10 @@ export function SignDetailsScreen() {
       <Text>{o.corrected?'Pewność pierwotnej detekcji (korekta ręczna)':o.source==='simulation'?'Symulowana pewność':'Pewność detekcji'}: {Math.round(o.confidence*100)}%</Text><Text>Wykryto: {formatDate(o.detectedAt)}</Text><Text>Źródło: {o.source==='simulation'?'Symulacja':'Edge AI'}</Text>{o.modelVersion&&<Text>Model: {o.modelVersion} · klasa {o.modelClassId??'—'}</Text>}</AppCard>
       <AppCard><MapPin size={24} color={colors.primaryLight}/><Text variant="titleMedium">{o.source==='simulation'?'Lokalizacja demonstracyjna':'Lokalizacja detekcji'}</Text><Text>Szerokość: {o.latitude?.toFixed(6)??'—'}</Text><Text>Długość: {o.longitude?.toFixed(6)??'—'}</Text>{o.source==='simulation'?<Text style={styles.muted}>Współrzędne przykładowe lub skorygowane ręcznie, nie pochodzą z GPS telefonu.</Text>:<><Text>Status GPS w chwili detekcji: {o.gpsStatus??'—'}</Text><Text>Dokładność: {o.gpsAccuracyMeters==null?'—':Math.round(o.gpsAccuracyMeters)+' m'}</Text><Text style={styles.muted}>Pozycja urządzenia w momencie detekcji lub ręczna korekta; nie jest to pozycja fizycznego znaku.</Text></>}</AppCard>
       {session&&<AppCard><Text variant="titleMedium">Powiązany przejazd</Text><Text>{session.name}</Text><AppButton label="Szczegóły przejazdu" secondary onPress={()=>router.push({pathname:'/session-details',params:{id:session.id}})}/></AppCard>}
-      <AppCard><Text variant="titleMedium">Notatki i zdjęcie</Text><Text>{o.notes||'Brak notatek'}</Text><Text>Aktualizacja: {formatDate(o.updatedAt)}</Text>
+      <AppCard><Text variant="titleMedium">Synchronizacja</Text><Text>SQLite: zapisano lokalnie</Text>{(['observation','image'] as const).map(kind=>{
+        const job=sync.jobs.find(j=>j.kind===kind&&j.entity_id===o.id);
+        return <View key={kind}><Text>{kind==='image'?'Zdjęcie':'Metadane'}: {syncLabel(job?[job]:[])}</Text>{job?.synced_at&&<Text>Ostatnie potwierdzenie: {formatDate(job.synced_at)}</Text>}{job?.last_error&&<Text style={{color:colors.error}}>{job.last_error}</Text>}</View>;
+      })}</AppCard><AppCard><Text variant="titleMedium">Notatki i zdjęcie</Text><Text>{o.notes||'Brak notatek'}</Text><Text>Aktualizacja: {formatDate(o.updatedAt)}</Text>
       {o.imageSource&&<Text>Zdjęcie: {o.imageSource==='camera'?'Klatka detekcji':'Dodane ręcznie'}</Text>}{uri&&!imageError?<Image source={{uri}} style={{width:'100%',height:220,borderRadius:8}} resizeMode="contain" onError={()=>setImageError(true)}/>:<Text>{o.imageReference?'Plik zdjęcia niedostępny':'Brak zdjęcia'}</Text>}
       <Text style={styles.muted}>{o.imageSource==='camera'?'Zdjęcie pochodzi z klatki wykorzystanej do detekcji.':'Zdjęcie z galerii nie jest dowodem detekcji AI.'}</Text>
       <AppButton label={o.imageReference?'Zmień zdjęcie':'Dodaj zdjęcie'} disabled={photoBusy||busy} onPress={()=>void changePhoto()}/>
