@@ -110,7 +110,7 @@ test('LIVE observation persistence with real SQL and rejection after pause (synt
 
 test('sync outbox: atomic LIVE completion, dependencies, revision-safe acknowledgement and DEMO reset',async()=>{
  const {initializeInventory,persistInventory}=load('data/database/database.ts');
- const {getJobs,claimJob,completeJob,recoverJobs,getMetadata}=load('data/repositories/syncRepository.ts');
+ const {getJobs,claimJob,completeJob,recoverJobs,getMetadata,failJob,retryJobs}=load('data/repositories/syncRepository.ts');
  const {db,state}=await initializeInventory();
  const installation=await getMetadata(db,'installation_id');assert.match(installation,/^[0-9a-f-]{36}$/);
  const active=inventoryReducer(state,{type:'start',mode:'live',name:'test',now:Date.now()});
@@ -130,12 +130,29 @@ test('sync outbox: atomic LIVE completion, dependencies, revision-safe acknowled
  await persistInventory(db,ended,edited,false);
  await completeJob(db,first);
  const second=await claimJob(db);assert.equal(second.kind,'observation');assert.equal(second.revision,2);
- await completeJob(db,second);const image=await claimJob(db);assert.equal(image.kind,'image');assert.equal(image.revision,2);
- await completeJob(db,image);
+ await completeJob(db,second);let image=await claimJob(db);assert.equal(image.kind,'image');assert.equal(image.revision,2);
+ await failJob(db,image,'fixture network failure',Date.now()+60000);
+ assert.equal(await claimJob(db),null);
+ await retryJobs(db);image=await claimJob(db);assert.equal(image.revision,2);
+ await failJob(db,image,'fixture permanent failure');assert.equal(await claimJob(db),null);
+ await retryJobs(db);image=await claimJob(db);await completeJob(db,image);
  const reset=inventoryReducer(edited,{type:'reset',empty:true,now:Date.now()});
  await persistInventory(db,edited,reset,true);assert.equal((await getJobs(db)).length,3);
  assert.ok((await getJobs(db)).every(j=>j.status==='synced'));
  assert.equal((await initializeInventory()).state.sessions.length,1);
  assert.equal(await getMetadata(db,'installation_id'),installation);
  await db.closeAsync();nativeDb=undefined;
+});
+
+test('migration v2 -> v3 preserves LIVE metadata and local image reference',async()=>{
+ const {migration2}=load('data/database/schema.ts');
+ const {migrate}=load('data/database/migrations.ts');
+ const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON;'+schema+migration2+'PRAGMA user_version=2;');
+ sql.prepare("INSERT INTO driving_sessions VALUES (?,?, 'live','completed',?,NULL,0,0,?,?)").run('old','A','2026','2026','2026');
+ sql.prepare("INSERT INTO traffic_sign_observations (id,session_id,sign_code,sign_name,category,confidence,detected_at,verification_status,source,created_at,updated_at,model_version,image_reference) VALUES ('old-o','old','A-7','test fixture','warning',0.9,'2026','pending','edge-ai','2026','2026','fixture','local.jpg')").run();
+ const adapter={execAsync:async q=>sql.exec(q),getFirstAsync:async q=>sql.prepare(q).get(),withTransactionAsync:async f=>{sql.exec('BEGIN');try{await f();sql.exec('COMMIT');}catch(e){sql.exec('ROLLBACK');throw e;}}};
+ await migrate(adapter);
+ const row=sql.prepare("SELECT source,model_version,image_reference FROM traffic_sign_observations WHERE id='old-o'").get();
+ assert.equal(row.source,'edge-ai');assert.equal(row.model_version,'fixture');assert.equal(row.image_reference,'local.jpg');
+ assert.equal(sql.prepare('PRAGMA user_version').get().user_version,3);sql.close();
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiUrl } from '../../services/api/client';
+import { ApiError, apiUrl } from '../../services/api/client';
 import { bindTarget, synchronize } from '../../services/sync/engine';
 import { getJobs, getMetadata, retryJobs, setMetadata, type DbTask, type SyncJob } from '../../data/repositories/syncRepository';
 
@@ -7,9 +7,11 @@ export function useSync(task: DbTask,ready:boolean,foreground:boolean,change:num
   const [jobs,setJobs]=useState<SyncJob[]>([]);
   const jobsRef=useRef<SyncJob[]>([]);
   const nextPass=useRef(0);
+  const blockedToken=useRef<string|undefined>(undefined);
   const [last,setLast]=useState<string>();
   const [automatic,setAutomatic]=useState(false);
   const [token,setToken]=useState('');
+  useEffect(()=>{nextPass.current=0;blockedToken.current=undefined;},[token]);
   const [running,setRunning]=useState(false);
   const [error,setError]=useState<string>();
   const lock=useRef(false);
@@ -24,13 +26,17 @@ export function useSync(task: DbTask,ready:boolean,foreground:boolean,change:num
     jobsRef.current=value.jobs;setJobs(value.jobs);setLast(value.last);setAutomatic(value.automatic);
   },[task,ready]);
   const run=useCallback(async(sessionId?:string,retry=false,auto=false)=>{
-    if(!ready||lock.current||!foregroundRef.current||(auto&&Date.now()<nextPass.current))return;
+    if(!ready||lock.current||!foregroundRef.current||(auto&&(!token.trim()||blockedToken.current===token.trim()||Date.now()<nextPass.current)))return;
     lock.current=true;setRunning(true);setError(undefined);
     try{
       if(retry)await task(db=>retryJobs(db));
       nextPass.current=0;
       await synchronize(task,token.trim(),sessionId,()=>foregroundRef.current&&(!auto||autoRef.current),refresh);
-    }catch(e){nextPass.current=Date.now()+30000;setError(e instanceof Error?e.message:'Błąd synchronizacji');}
+    }catch(e){
+      nextPass.current=Date.now()+30000;
+      if(e instanceof ApiError&&(e.status===401||e.status===403))blockedToken.current=token.trim();
+      setError(e instanceof Error?e.message:'Błąd synchronizacji');
+    }
     finally{
       try{await refresh();}catch(e){setError(e instanceof Error?e.message:'Błąd lokalnej kolejki');}
       lock.current=false;setRunning(false);

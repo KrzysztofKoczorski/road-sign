@@ -15,10 +15,12 @@ import { allObservations, currentSession } from '../demo/model';
 const labels: Record<BackendStatus,string>={unconfigured:'Nie skonfigurowano API',checking:'Sprawdzanie…',available:'API dostępne',unavailable:'API niedostępne'};
 export default function SettingsScreen(){
   const router=useRouter();
-  const {status,refresh}=useBackendStatus();
+  const {status,readiness,refresh}=useBackendStatus();
   const [model,setModel]=useState<Awaited<ReturnType<typeof inspectModel>>|null>(null);
   useEffect(()=>{let mounted=true;void inspectModel().then(v=>{if(mounted)setModel(v);});return ()=>{mounted=false;};},[]);
   const {state,dispatch,busy,schemaVersion,sync}=useInventory();
+  const [tokenInput,setTokenInput]=useState(sync.token);
+  const tokenChanged=tokenInput.trim()!==sync.token;
   const observations=allObservations(state.sessions);
   const active=currentSession(state);
   const reset=(empty:boolean)=>Alert.alert(empty?'Wyczyścić dane demo?':'Przywrócić dane demo?','Dane demonstracyjne zostaną zastąpione. Dane rzeczywiste zostaną zachowane.',[{text:'Anuluj',style:'cancel'},{text:'Potwierdź',style:'destructive',onPress:()=>dispatch({type:'reset',empty,now:Date.now()})}]);
@@ -26,18 +28,21 @@ export default function SettingsScreen(){
     <AppCard><Text variant="titleMedium">Backend i synchronizacja</Text>
       <Text>{apiUrl||'Nie skonfigurowano API'}</Text>
       <StatusIndicator label={labels[status]} tone={status==='available'?'success':status==='unavailable'?'warning':'neutral'}/>
+      <StatusIndicator label={readiness==='available'?'PostgreSQL i schemat gotowe':readiness==='checking'?'Sprawdzanie gotowości bazy…':readiness==='unconfigured'?'Baza: brak konfiguracji API':'Backend niegotowy do zapisu'} tone={readiness==='available'?'success':readiness==='unavailable'?'warning':'neutral'}/>
       <Text style={{color:colors.muted}}>Gotowość API i PostgreSQL (/ready). Dane pozostają dostępne lokalnie. Wysyłane są tylko zakończone lub anulowane sesje LIVE, lokalizacje i zdjęcia.</Text>
-      <TextInput label="Token dostępu (tylko na czas sesji aplikacji)" value={sync.token} onChangeText={sync.setToken} secureTextEntry autoCapitalize="none" disabled={sync.running}/>
+      <TextInput label="Token dostępu (tylko na czas sesji aplikacji)" value={tokenInput} onChangeText={setTokenInput} secureTextEntry autoCapitalize="none" disabled={sync.running}/>
+      <AppButton label="Zatwierdź token" secondary disabled={!tokenChanged||sync.running} onPress={()=>sync.setToken(tokenInput.trim())}/>
       <Text>Automatyczna synchronizacja (świadoma zgoda na przesłanie danych)</Text>
       <Switch value={sync.automatic} disabled={!apiUrl||(!sync.automatic&&sync.running)} onValueChange={v=>void sync.toggleAutomatic(v)}/>
+      {sync.automatic&&!sync.token&&<Text style={{color:colors.warning}}>Automatyczna wysyłka czeka na zatwierdzony token.</Text>}
       <Text>Oczekujące: {sync.jobs.filter(j=>j.status==='pending'||j.status==='syncing').length} · Nieudane: {sync.jobs.filter(j=>j.status==='failed').length}</Text>
       <Text>Sesje: {sync.jobs.filter(j=>j.kind==='session'&&j.status==='synced').length} · Obserwacje: {sync.jobs.filter(j=>j.kind==='observation'&&j.status==='synced').length}</Text>
       <Text>Oczekujące zdjęcia: {sync.jobs.filter(j=>j.kind==='image'&&j.photo_reference&&j.status!=='synced').length}</Text>
       <Text>Ostatni zapis na serwerze: {sync.last?new Date(sync.last).toLocaleString('pl-PL'):'—'}</Text>
       {sync.running&&<Text>Synchronizacja w toku…</Text>}{sync.error&&<Text style={{color:colors.error}}>{sync.error}</Text>}
-      <AppButton label="Sprawdź połączenie" secondary onPress={refresh} disabled={status==='checking'}/>
-      <AppButton label="Synchronizuj teraz" disabled={!apiUrl||sync.running} onPress={()=>void sync.run()}/>
-      <AppButton label="Ponów nieudane operacje" secondary disabled={!apiUrl||sync.running} onPress={()=>void sync.run(undefined,true)}/>
+      <AppButton label="Sprawdź połączenie" secondary onPress={refresh} disabled={status==='checking'||readiness==='checking'}/>
+      <AppButton label="Synchronizuj teraz" disabled={!apiUrl||sync.running||tokenChanged} onPress={()=>void sync.run()}/>
+      <AppButton label="Ponów nieudane operacje" secondary disabled={!apiUrl||sync.running||tokenChanged} onPress={()=>void sync.run(undefined,true)}/>
     </AppCard>
     <AppCard><Text variant="titleMedium">Aplikacja</Text><Text style={{color:colors.muted}}>RoadSign Edge Inventory • {Constants.expoConfig?.version??'0.1.0'}</Text><StatusIndicator label="Offline First" tone="success"/><Text style={{color:colors.muted}}>Etap 5 · DEMO jest symulacją. LIVE korzysta z kamery i GPS. Status modelu sprawdzany podczas konfiguracji LIVE; bez kompatybilnego modelu detekcja jest zablokowana. Dane są zapisane lokalnie.</Text></AppCard>
     <AppCard><Text variant="titleMedium">Model AI</Text><StatusIndicator label={model?.status??'Sprawdzanie modelu…'} tone="warning"/>{model?.manifest&&<><Text>{model.manifest.name} · {model.manifest.version}</Text><Text>ONNX Runtime · {model.manifest.input.width} × {model.manifest.input.height} · klas: {model.manifest.classes.length}</Text><Text>Próg pewności: {Math.round(model.manifest.confidenceThreshold*100)}% · IoU: {model.manifest.iouThreshold}</Text></>}<Text style={{color:colors.muted}}>Inicjalizacja runtime i pomiar inferencji odbywają się podczas sesji LIVE.</Text><AppButton label="Sprawdź model" secondary onPress={()=>{void inspectModel().then(setModel);}}/></AppCard>

@@ -82,3 +82,8 @@ export async function failJob(db: SQLiteDatabase,job: SyncJob,message: string,re
 export async function retryJobs(db: SQLiteDatabase) {
   await db.runAsync("UPDATE sync_jobs SET status='pending',attempts=0,next_attempt_at=0,last_error=NULL WHERE status IN ('failed','pending')");
 }
+
+export async function releaseJob(db: SQLiteDatabase,job: SyncJob) {
+  await db.runAsync("UPDATE sync_jobs SET status='pending' WHERE kind=? AND entity_id=? AND revision=? AND status='syncing'",
+    job.kind,job.entity_id,job.revision);
+}

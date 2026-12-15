@@ -1,6 +1,6 @@
 import { ApiError, apiUrl, request, syncRequest } from '../api/client';
 import { photoFile } from '../storage/photos';
-import { claimJob, completeJob, failJob, getMetadata, setMetadata, type DbTask, type SyncJob } from '../../data/repositories/syncRepository';
+import { claimJob, completeJob, failJob, releaseJob, getMetadata, setMetadata, type DbTask, type SyncJob } from '../../data/repositories/syncRepository';
 
 const delays=[5000,15000,30000,60000,120000,300000];
 export function retryDelay(error: unknown, attempts: number): number | undefined {
@@ -50,6 +50,7 @@ export async function synchronize(task: DbTask,token: string,sessionId?:string,k
     if(!job)break;
     try{
       await onProgress();
+      if(!keepGoing()){await task(db=>releaseJob(db,job));break;}
       await send(job,installation,token);
       await task(db=>completeJob(db,job));
     }catch(error){

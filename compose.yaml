@@ -22,6 +22,7 @@ services:
       SYNC_TOKEN: ${SYNC_TOKEN:-}
       ALLOW_INSECURE_LOCAL_SYNC: ${ALLOW_INSECURE_LOCAL_SYNC:-0}
       IMAGE_DIRECTORY: /app/images
+      MAX_IMAGE_BYTES: ${MAX_IMAGE_BYTES:-15728640}
     volumes:
       - observation_images:/app/images
     ports:
