@@ -17,7 +17,7 @@ Zmiany etapu 6 przygotowane przez GitHub API. Lokalne środowisko nie ma połąc
 | Precision, recall, mAP, czas inferencji, FPS, pamięć | Brak pomiarów — potrzebny model i urządzenie |
 
 ## Checklista odbioru
-- [ ] Uzyskać model z licencją, SHA-256, manifestem i obrazem referencyjnym; potwierdzić kontrakt Nx6.
+- [ ] Uzyskać model z licencją, SHA-256, manifestem i obrazem referencyjnym; potwierdzić kontrakt Nx6, import z pickera, anulowanie, błędny manifest/rozmiar i rollback.
 - [ ] Zbudować APK, zapisać rozmiar, podpis, SHA-256; zainstalować bez Metro.
 - [ ] DEMO offline: start, pauza, zakończenie, restart, historia, filtry, marker, edycja, CSV, reset bez usuwania LIVE.
 - [ ] LIVE: kamera, GPS (odmowa/brak fix), model, rzeczywiste zdjęcia i detekcje, tło, pauza, restart, dłuższa sesja.

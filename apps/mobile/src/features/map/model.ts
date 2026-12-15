@@ -20,5 +20,7 @@ export function projectPoints(points: LocatedObservation[], width = 320, height 
   const lat=(minLat+maxLat)/2,lon=(minLon+maxLon)/2;
   const cos=Math.max(0.000001,Math.cos(lat*Math.PI/180));
   const scale=Math.min((width-2*padding)/Math.max((maxLon-minLon)*cos,0.0001),(height-2*padding)/Math.max(maxLat-minLat,0.0001));
-  return points.map(observation=>({observation,x:width/2+(observation.longitude-lon)*cos*scale,y:height/2-(observation.latitude-lat)*scale}));
+  // Clamp tiny floating-point errors at the viewport boundary.
+  const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
+  return points.map(observation=>({observation,x:clamp(width/2+(observation.longitude-lon)*cos*scale,padding,width-padding),y:clamp(height/2-(observation.latitude-lat)*scale,padding,height-padding)}));
 }
