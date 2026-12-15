@@ -19,3 +19,6 @@ id, sessionId, signCode, signName, category (warning/prohibition/mandatory/infor
 PUT /observations/{id}/image?revision=N, multipart z polem image; DELETE ten sam URL; GET /observations/{id}/image. Rewizja musi odpowiadać bieżącej rewizji metadanych. hasImage to stan docelowy, a imageRevision/imageAvailable w GET listy obserwacji opisują stan pliku na serwerze. Ponowny upload identycznej treści w tej samej rewizji jest idempotentny (SHA-256).
 
 Mobilny MVP wysyła wyłącznie sesje LIVE po zakończeniu/anulowaniu; DEMO nigdy nie trafia do kolejki. Backend zachowuje oznaczenia źródła, także w testach z jawnie fikcyjnymi danymi. Brak synchronizacji dwukierunkowej i rozwiązywania konfliktów wielu urządzeń.
+
+## Weryfikacja wydania
+CI etapu 5 potwierdził testy API i PostgreSQL; pełna synchronizacja Mobile → Backend i natywny upload zdjęć na Androidzie nadal wymagają testu na urządzeniu. Kontrakt v1 pozostaje bez zmian.

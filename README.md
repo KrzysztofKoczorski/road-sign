@@ -1,15 +1,15 @@
 # RoadSign Edge Inventory
 
-Projekt badawczo-wdrożeniowy: mobilna inwentaryzacja znaków drogowych z wykorzystaniem Edge AI. Repozytorium zawiera na razie **szkielet techniczny**, nie działający detektor.
+Projekt badawczo-wdrożeniowy: mobilna inwentaryzacja znaków drogowych z wykorzystaniem Edge AI. Repozytorium zawiera mobilne MVP z DEMO, lokalnym rejestrem, kamerą/GPS, adapterem ONNX i synchronizacją. Rzeczywista inferencja wymaga dostarczenia modelu i testów Androida.
 
 ## Moduły
 
 | Katalog | Odpowiedzialność |
 | --- | --- |
-| `apps/mobile` | Android / React Native / TypeScript, docelowo kamera, lokalna inferencja, GPS, SQLite i eksport |
-| `apps/api` | Opcjonalny backend FastAPI, docelowo synchronizacja obserwacji i analiza archiwalna |
+| `apps/mobile` | Android / React Native / TypeScript, kamera, adapter lokalnej inferencji, GPS, SQLite i eksport |
+| `apps/api` | Opcjonalny backend FastAPI, synchronizacja obserwacji i zdjęć |
 | `packages/ai-engine` | Python: prototyp analizy MP4, trening, walidacja i eksport modelu |
-| `packages/contracts` | Miejsce na wersjonowane kontrakty danych |
+| `packages/contracts` | Kontrakt synchronizacji v1 |
 | `models`, `datasets` | Instrukcje dotyczące artefaktów modelu i danych (bez rzeczywistych materiałów) |
 | `docs` | Architektura i zasady współpracy |
 
@@ -32,6 +32,7 @@ cd road-sign
 ### Backend i baza (Docker)
 
 ```bash
+export SYNC_TOKEN="$(openssl rand -hex 32)"
 docker compose up --build -d
 curl http://localhost:8000/health
 docker compose down
@@ -45,7 +46,7 @@ Alternatywnie: [uruchomienie API bez Dockera](apps/api/README.md).
 
 ```bash
 cd apps/mobile
-npm install
+npm ci
 npm run typecheck
 npm run android
 ```
@@ -71,8 +72,6 @@ MVP ma działać offline na smartfonie. Python na komputerze służy do badań i
 
 [Architektura](docs/architecture.md) · [Współpraca](CONTRIBUTING.md)
 
-## Status inicjacji
+## Status i prezentacja
 
-Szkielet API (health), aplikacji Android (ekran startowy) i CLI AI (wersja), Docker Compose, konfiguracje środowisk, podstawowe testy i CI. Bez modelu, detekcji, kamery, GPS, migracji bazy, synchronizacji, logowania ani wdrożenia produkcyjnego.
-
-Pierwsza instalacja npm generuje `apps/mobile/package-lock.json`. Lockfile należy zweryfikować i dołączyć przed dalszym rozwojem; nie jest dostarczony w inicjalnym szkielecie. Python ma zadeklarowane zakresy zależności, nie pełne locki. Zespół powinien zamrozić sprawdzone środowiska po pierwszym uruchomieniu.
+Etapy 1–5 zmergowane; etap 6 w PR. SQLite v3 i PostgreSQL v1. [Instrukcja użytkownika](apps/mobile/docs/USER_GUIDE.md) · [APK](apps/mobile/docs/BUILD_ANDROID.md) · [Scenariusz](docs/presentation-scenario.md) · [Walidacja](docs/validation-report.md) · [Ograniczenia](docs/known-limitations.md).

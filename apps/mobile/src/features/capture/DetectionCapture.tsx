@@ -26,6 +26,7 @@ export function DetectionCapture({camera,enabled,session,fix}:{camera:RefObject<
     if(!enabled){setStatus('AI: wstrzymane');return;}
     let stopped=false;let detector:OnnxDetector|undefined;let timer:ReturnType<typeof setTimeout>|undefined;
     const tracker=new Deduplicator();
+    let frames=0,allDetections=0,allSaved=0,inferTotal=0;
     const valid=()=>!stopped&&AppState.currentState==='active';
     const run=async()=>{
       if(!valid()||!detector||!camera.current)return;
@@ -50,7 +51,8 @@ export function DetectionCapture({camera,enabled,session,fix}:{camera:RefObject<
         if(!valid())return;
         const old=prior.current;prior.current=uri;
         setPreview({uri,width:shot.width,height:shot.height,detections:result.detections});uri=undefined;cleanup(old);
-        setMetrics('Pre '+result.preMs+' ms · AI '+result.inferMs+' ms · Post '+result.postMs+' ms · razem '+(Date.now()-start)+' ms · detekcje '+result.detections.length+' · zapisane '+saved+(photoFailures?' · błędy zdjęć '+photoFailures:''));
+        frames++;allDetections+=result.detections.length;allSaved+=saved;inferTotal+=result.inferMs;
+        setMetrics('Ostatnia klatka: pre '+result.preMs+' ms · AI '+result.inferMs+' ms · post '+result.postMs+' ms · cykl '+(Date.now()-start)+' ms\nOd uruchomienia inferencji: '+frames+' klatek · średnia AI '+(inferTotal/frames).toFixed(1)+' ms · detekcje '+allDetections+' · zapisane '+allSaved+(photoFailures?' · ostatnie błędy zdjęć '+photoFailures:''));
       }catch(e){if(valid()){setError(true);setStatus('AI: '+(e instanceof Error?e.message:'Błąd inferencji'));setPreview(null);stopped=true;}}
       finally{cleanup(uri);if(valid())timer=setTimeout(schedule,1000);}
     };
