@@ -16,7 +16,7 @@ Oczekiwany plik: android/app/build/outputs/apk/release/app-release.apk (ścieżk
 
 Zainstaluj przez adb install -r APK lub otwórz plik na telefonie i zezwól na instalację z danego źródła. Różny podpis poprzedniej instalacji może uniemożliwić aktualizację. Nie odinstalowuj aplikacji bez zabezpieczenia danych lokalnych.
 
-Workflow Android demo APK (workflow_dispatch) wykonuje build na żądanie po udostępnieniu na master; nie jest uruchamiany dla każdego commita. Alternatywa: profil EAS preview (wymaga konfiguracji konta i ewentualnej zgody na koszty).
+Workflow Android demo APK uruchamia build na żądanie po udostępnieniu na master oraz dla PR zmieniających konfigurację wydania (app.json lub sam workflow). Nie jest uruchamiany dla każdego zwykłego commita. Artefakt zawiera APK, SHA256SUMS, rozmiar i informacje o podpisie. Alternatywa: profil EAS preview (wymaga konfiguracji konta i ewentualnej zgody na koszty).
 
 Domyślnie brak URL API: DEMO offline. Aby skonfigurować release do integracji, przed buildem ustaw EXPO_PUBLIC_API_URL na zaufany adres HTTPS. Nie umieszczaj tokenu w zmiennych EXPO_PUBLIC_*. Wprowadź token ręcznie w Ustawieniach. HTTP tylko debug.
 

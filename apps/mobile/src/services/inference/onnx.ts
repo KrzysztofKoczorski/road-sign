@@ -42,9 +42,9 @@ async function pickFile(){
 export async function installLocalModel(onStep:(message:string)=>void){
   if(installing)throw Error('Instalacja jest już w toku');
   installing=true;
-  const directory=installations();
   let stage:Directory|undefined;
   try{
+    const directory=installations();
     onStep('Wybierz model-manifest.json');
     const manifestInput=await pickFile();
     if(manifestInput.size>1024*1024)throw Error('Manifest przekracza 1 MB');
@@ -67,7 +67,7 @@ export async function installLocalModel(onStep:(message:string)=>void){
     await inspectFiles(files);
     new File(stage,'ready').create();
     stage=undefined;
-    for(const old of installedSlots().slice(2)){try{old.delete();}catch{}}
+    try{for(const old of installedSlots().slice(2)){try{old.delete();}catch{}}}catch{}
     return manifest;
   }finally{
     try{if(stage?.exists)stage.delete();}catch{}
@@ -78,7 +78,10 @@ export function rollbackLocalModel(){
   if(installing)throw Error('Instalacja jest w toku');
   const slots=installedSlots();
   if(slots.length<2)throw Error('Brak poprzedniej lokalnie zainstalowanej wersji');
-  slots[0]!.delete();
+  const latest=slots[0]!;
+  // Retire the ready marker first; a partial cleanup cannot select the retired model.
+  new File(latest,'ready').delete();
+  try{latest.delete();}catch{}
 }
 export function canRollbackModel(){
   try{return !installing&&installedSlots().length>1;}catch{return false;}

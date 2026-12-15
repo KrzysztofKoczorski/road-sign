@@ -1,11 +1,19 @@
 name: Android demo APK
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - 'apps/mobile/app.json'
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/mobile
@@ -34,9 +42,10 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk release-artifacts/roadsign-demo.apk
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs release-artifacts/roadsign-demo.apk
+          "$APKSIGNER" verify --verbose --print-certs release-artifacts/roadsign-demo.apk | tee release-artifacts/signature.txt
           cd release-artifacts
           sha256sum roadsign-demo.apk > SHA256SUMS
+          wc -c roadsign-demo.apk > size.txt
       - uses: actions/upload-artifact@v4
         with:
           name: roadsign-demo-apk

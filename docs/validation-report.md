@@ -4,13 +4,13 @@
 Master e6b4bea0d1006655b80718372e234caa409b1db8, PR #6 zmergowany. CI etapu 5 zakończony pomyślnie (https://github.com/KrzysztofKoczorski/road-sign/actions/runs/49557548074). Kontrole poprzedniego etapu nie stanowią dowodu wykonania testów nowych zmian.
 
 ## Środowisko i metodologia
-Zmiany etapu 6 przygotowane przez GitHub API. Lokalne środowisko nie ma połączenia z GitHub/npm, Dockera, adb ani Android SDK potwierdzonego do buildu. Brak dostarczonych wag ONNX na master. Nowe testy logiki mapy uruchamia istniejący CI. Build APK jest osobnym zadaniem. Status końcowego CI należy odczytać z PR.
+Zmiany etapu 6 przygotowane przez GitHub API. Lokalne środowisko nie ma połączenia z GitHub/npm, Dockera, adb ani Android SDK potwierdzonego do buildu. Brak dostarczonych wag ONNX na master. Nowe testy logiki mapy oraz instalacji modelu (testowy adapter systemu plików, bez natywnego pickera i ONNX) uruchamia istniejący CI. Build APK jest osobnym zadaniem dla zmian konfiguracji wydania. Status końcowego CI należy odczytać z PR.
 
 ## Wyniki
 | Obszar | Stan |
 | --- | --- |
 | Testy wcześniejszego master | CI success |
-| Nowa mapa i filtry | Testy dodane, wyniki do potwierdzenia w CI |
+| Nowa mapa i filtry | Testy dodane, pierwszy CI ujawnił błąd zaokrąglenia na granicy widoku; poprawiono. Wynik końcowy do potwierdzenia w CI |
 | APK / podpis / SHA-256 | Brak artefaktu i pomiarów |
 | Kamera / GPS / natywny ONNX | Niezweryfikowane na Androidzie |
 | Mobile → PostgreSQL / FormData | Niezweryfikowane na fizycznym Androidzie |

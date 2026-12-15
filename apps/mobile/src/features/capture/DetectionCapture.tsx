@@ -52,7 +52,7 @@ export function DetectionCapture({camera,enabled,session,fix}:{camera:RefObject<
         const old=prior.current;prior.current=uri;
         setPreview({uri,width:shot.width,height:shot.height,detections:result.detections});uri=undefined;cleanup(old);
         frames++;allDetections+=result.detections.length;allSaved+=saved;inferTotal+=result.inferMs;
-        setMetrics('Ostatnia klatka: pre '+result.preMs+' ms · AI '+result.inferMs+' ms · post '+result.postMs+' ms · cykl '+(Date.now()-start)+' ms\\nOd uruchomienia inferencji: '+frames+' klatek · średnia AI '+(inferTotal/frames).toFixed(1)+' ms · detekcje '+allDetections+' · zapisane '+allSaved+(photoFailures?' · ostatnie błędy zdjęć '+photoFailures:''));
+        setMetrics('Ostatnia klatka: pre '+result.preMs+' ms · AI '+result.inferMs+' ms · post '+result.postMs+' ms · cykl '+(Date.now()-start)+' ms\nOd uruchomienia inferencji: '+frames+' klatek · średnia AI '+(inferTotal/frames).toFixed(1)+' ms · detekcje '+allDetections+' · zapisane '+allSaved+(photoFailures?' · ostatnie błędy zdjęć '+photoFailures:''));
       }catch(e){if(valid()){setError(true);setStatus('AI: '+(e instanceof Error?e.message:'Błąd inferencji'));setPreview(null);stopped=true;}}
       finally{cleanup(uri);if(valid())timer=setTimeout(schedule,1000);}
     };
