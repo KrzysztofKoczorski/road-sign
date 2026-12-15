@@ -2,6 +2,7 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { seedState, type InventoryState } from '../../features/demo/model';
 import { sessionRepository } from '../repositories/sessionRepository';
 import { observationRepository } from '../repositories/observationRepository';
+import { enqueueChanges, getMetadata, setMetadata, recoverJobs } from '../repositories/syncRepository';
 import { migrate } from './migrations';
 
 export async function loadInventory(db: SQLiteDatabase): Promise<InventoryState> {
@@ -25,6 +26,12 @@ export async function initializeInventory() {
         await db.runAsync("INSERT INTO app_metadata(key,value) VALUES ('seeded','1')");
       }
       await sessionRepository.recover(db);
+      await recoverJobs(db);
+      if(!await getMetadata(db,'sync_backfilled')) {
+        const existing=await loadInventory(db);
+        for(const s of existing.sessions) await enqueueChanges(db,s);
+        await setMetadata(db,'sync_backfilled','1');
+      }
     });
     return {db,state:await loadInventory(db)};
   } catch (e) { await db.closeAsync(); throw e; }
@@ -46,6 +53,7 @@ export async function persistInventory(db:SQLiteDatabase,previous:InventoryState
       await sessionRepository.save(db,s);
       const oldObservations=new Map(prior?.observations.map(o=>[o.id,o]));
       for (const o of s.observations) if (oldObservations.get(o.id)!==o) await observationRepository.save(db,o);
+      await enqueueChanges(db,s,prior);
     }
   });
 }

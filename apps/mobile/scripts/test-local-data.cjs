@@ -63,7 +63,7 @@ test('database lifecycle: migrations, seeds once, persistence, recovery, reset',
  const {initializeInventory,persistInventory,loadInventory}=load('data/database/database.ts');
  const {migrate}=load('data/database/migrations.ts');
  const {db,state}=await initializeInventory();
- await migrate(db);assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,2);
+ await migrate(db);assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version,3);
  assert.equal(state.sessions.length,3);assert.equal(allObservations(state.sessions).length,24);
  let next=inventoryReducer(state,{type:'start',name:'Test',now:Date.now()});await persistInventory(db,state,next,false);
  for(let i=0;i<5;i++){
@@ -80,7 +80,7 @@ test('database lifecycle: migrations, seeds once, persistence, recovery, reset',
  await db.closeAsync();nativeDb=undefined;
 });
 
-test('migration v1 -> v2 preserves legacy rows',async()=>{
+test('migration v1 -> v3 preserves legacy rows',async()=>{
  const {migrate}=load('data/database/migrations.ts');
  const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON;'+schema+'PRAGMA user_version=1;');
  sql.prepare("INSERT INTO driving_sessions VALUES (?,?, 'demo','completed',?,NULL,0,0,?,?)").run('old','A','2026','2026','2026');
@@ -88,7 +88,7 @@ test('migration v1 -> v2 preserves legacy rows',async()=>{
  const adapter={execAsync:async q=>sql.exec(q),getFirstAsync:async q=>sql.prepare(q).get(),withTransactionAsync:async f=>{sql.exec('BEGIN');try{await f();sql.exec('COMMIT');}catch(e){sql.exec('ROLLBACK');throw e;}}};
  await migrate(adapter);
  const row=sql.prepare("SELECT source,model_version,gps_status FROM traffic_sign_observations WHERE id='old-o'").get();
- assert.equal(row.source,'simulation');assert.equal(row.model_version,null);assert.equal(row.gps_status,null);assert.equal(sql.prepare('PRAGMA user_version').get().user_version,2);sql.close();
+ assert.equal(row.source,'simulation');assert.equal(row.model_version,null);assert.equal(row.gps_status,null);assert.equal(sql.prepare('PRAGMA user_version').get().user_version,3);sql.close();
 });
 test('LIVE observation persistence with real SQL and rejection after pause (synthetic fixture)',async()=>{
  const {initializeInventory,persistInventory,loadInventory}=load('data/database/database.ts');
@@ -105,5 +105,37 @@ test('LIVE observation persistence with real SQL and rejection after pause (synt
  assert.equal(record.modelVersion,'fixture');assert.equal(record.gpsStatus,'missing');assert.deepEqual(record.boundingBox,o.boundingBox);
  const paused=inventoryReducer(saved,{type:'pause',id:s.id,now:Date.now()});
  assert.equal(inventoryReducer(paused,{...action,observation:{...o,id:'late'}}),paused);
+ await db.closeAsync();nativeDb=undefined;
+});
+
+test('sync outbox: atomic LIVE completion, dependencies, revision-safe acknowledgement and DEMO reset',async()=>{
+ const {initializeInventory,persistInventory}=load('data/database/database.ts');
+ const {getJobs,claimJob,completeJob,recoverJobs,getMetadata}=load('data/repositories/syncRepository.ts');
+ const {db,state}=await initializeInventory();
+ const installation=await getMetadata(db,'installation_id');assert.match(installation,/^[0-9a-f-]{36}$/);
+ const active=inventoryReducer(state,{type:'start',mode:'live',name:'test',now:Date.now()});
+ await persistInventory(db,state,active,false);
+ assert.equal((await getJobs(db)).length,0);
+ const s=active.sessions[0],now=new Date().toISOString();
+ const o={id:'fixture',sessionId:s.id,signCode:'A-7',signName:'test fixture',category:'warning',confidence:.8,source:'edge-ai',detectedAt:now,createdAt:now,updatedAt:now,latitude:null,longitude:null,gpsStatus:'missing',modelVersion:'fixture',modelClassId:0,boundingBox:{x:.1,y:.1,width:.2,height:.3},verificationStatus:'pending'};
+ const saved=inventoryReducer(active,{type:'live-observation',id:s.id,observation:o,now:Date.now()});
+ await persistInventory(db,active,saved,false);
+ const ended=inventoryReducer(saved,{type:'finish',id:s.id,now:Date.now()});
+ await persistInventory(db,saved,ended,false);
+ assert.equal((await getJobs(db)).length,3);
+ let job=await claimJob(db);assert.equal(job.kind,'session');assert.equal(await claimJob(db),null);
+ await recoverJobs(db);job=await claimJob(db);await completeJob(db,job);
+ const first=await claimJob(db);assert.equal(first.kind,'observation');
+ const edited=inventoryReducer(ended,{type:'verify',id:o.id,status:'confirmed'});
+ await persistInventory(db,ended,edited,false);
+ await completeJob(db,first);
+ const second=await claimJob(db);assert.equal(second.kind,'observation');assert.equal(second.revision,2);
+ await completeJob(db,second);const image=await claimJob(db);assert.equal(image.kind,'image');assert.equal(image.revision,2);
+ await completeJob(db,image);
+ const reset=inventoryReducer(edited,{type:'reset',empty:true,now:Date.now()});
+ await persistInventory(db,edited,reset,true);assert.equal((await getJobs(db)).length,3);
+ assert.ok((await getJobs(db)).every(j=>j.status==='synced'));
+ assert.equal((await initializeInventory()).state.sessions.length,1);
+ assert.equal(await getMetadata(db,'installation_id'),installation);
  await db.closeAsync();nativeDb=undefined;
 });

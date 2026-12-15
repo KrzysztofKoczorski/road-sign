@@ -6,9 +6,11 @@ import { initializeInventory, persistInventory } from '../../data/database/datab
 import { schemaVersion } from '../../data/database/schema';
 import { removePhoto } from '../../services/storage/photos';
 import { allObservations, currentSession, emptyState, inventoryReducer, type Action, type InventoryState } from './model';
+import { useSync, type SyncController } from '../sync/useSync';
+import type { DbTask } from '../../data/repositories/syncRepository';
 import { colors } from '../../theme';
 
-const InventoryContext = createContext<{state:InventoryState;dispatch:(action:Action,guard?:()=>boolean)=>Promise<boolean>;schemaVersion:number;busy:boolean} | null>(null);
+const InventoryContext = createContext<{state:InventoryState;dispatch:(action:Action,guard?:()=>boolean)=>Promise<boolean>;schemaVersion:number;busy:boolean;sync:SyncController} | null>(null);
 export function InventoryProvider({children}: {children: ReactNode}) {
   const [state,setState]=useState<InventoryState>(emptyState);
   const latest=useRef(state);
@@ -20,6 +22,7 @@ export function InventoryProvider({children}: {children: ReactNode}) {
   const [busy,setBusy]=useState(false);
   const [ready,setReady]=useState(false);
   const [error,setError]=useState(false);
+  const [syncChange,setSyncChange]=useState(0);
   const [foreground,setForeground]=useState(AppState.currentState==='active');
   const boot=useCallback(async()=>{
     usable.current=false;setError(false);setReady(false);
@@ -52,6 +55,7 @@ export function InventoryProvider({children}: {children: ReactNode}) {
         return false;
       }
       latest.current=next;setState(next);
+      if(!automatic)setSyncChange(n=>n+1);
       if(action.type==='photo'||action.type==='reset'){
         const retained=new Set(allObservations(next.sessions).map(o=>o.imageReference));
         for(const o of allObservations(previous.sessions)) if(o.imageReference&&!retained.has(o.imageReference)){
@@ -63,6 +67,15 @@ export function InventoryProvider({children}: {children: ReactNode}) {
     queue.current=operation.catch(()=>undefined);
     return operation;
   },[]);
+  const task:DbTask=useCallback(<T,>(fn:(database:SQLiteDatabase)=>Promise<T>):Promise<T>=>{
+    const operation=queue.current.then(()=>{
+      if(!db.current||!usable.current)throw new Error('Lokalna baza jest niedostępna.');
+      return fn(db.current);
+    });
+    queue.current=operation.catch(()=>undefined);
+    return operation;
+  },[]);
+  const sync=useSync(task,ready,foreground,syncChange);
   const active=currentSession(state);
   useEffect(()=>{
     const sub=AppState.addEventListener('change',next=>{
@@ -83,7 +96,7 @@ export function InventoryProvider({children}: {children: ReactNode}) {
   if(!ready)return <View style={{flex:1,backgroundColor:colors.background,justifyContent:'center',padding:24,gap:16}}>
     {error?<><Text>Nie udało się otworzyć lub zapisać lokalnej bazy danych.</Text><Button mode="contained" onPress={()=>void boot()}>Ponów inicjalizację</Button></>:<><ActivityIndicator/><Text>Inicjalizacja lokalnych danych…</Text></>}
   </View>;
-  return <InventoryContext.Provider value={{state,dispatch,schemaVersion,busy}}>{children}</InventoryContext.Provider>;
+  return <InventoryContext.Provider value={{state,dispatch,schemaVersion,busy,sync}}>{children}</InventoryContext.Provider>;
 }
 export function useInventory(){
   const context=useContext(InventoryContext);
