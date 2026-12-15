@@ -29,3 +29,6 @@ Zobacz [API](../../api/README.md) i [mobile README](../README.md). Ustaw adres p
 ## Ograniczenia
 
 MVP jest jednokierunkowe. Nie ma kont użytkowników, bezpiecznego trwałego magazynu tokenu, migracji między backendami, synchronizacji DEMO ani automatycznego importu danych. Wspólny token służy wyłącznie zaufanej grupie. Brak potwierdzonego modelu AI i natywnego testu Androida nie jest dowodem niesprawności synchronizacji, ale blokuje finalną demonstrację rzeczywistej inferencji.
+
+## Weryfikacja wydania
+CI etapu 5 potwierdził testy API i PostgreSQL; pełna synchronizacja Mobile → Backend i natywny upload zdjęć na Androidzie nadal wymagają testu na urządzeniu. Kontrakt v1 pozostaje bez zmian.

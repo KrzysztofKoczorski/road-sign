@@ -1,4 +1,4 @@
-# Architektura — inicjalne decyzje
+# Architektura — stan MVP
 
 ```mermaid
 flowchart TD
@@ -7,7 +7,7 @@ flowchart TD
     B --> D[Detekcje i deduplikacja]
     E[GPS i czas] --> D
     D --> F[SQLite i zdjęcia znaków]
-    F --> G[Rejestr, weryfikacja, eksport CSV]
+    F --> G[Rejestr, mapa punktów, weryfikacja, eksport CSV]
     F -. opcjonalna synchronizacja .-> H[FastAPI]
     H --> I[PostgreSQL]
 ```
@@ -18,7 +18,7 @@ flowchart TD
 
 **Mobile:** sesja przejazdu, lokalny model, natywne przetwarzanie klatek, śledzenie/deduplikacja, czas i GPS, rejestr SQLite. Przeniesienie algorytmów Python poza sam model to odrębne zadanie. Nie wysyłamy klatek przez główny wątek JS bez pomiarów wydajności.
 
-**API:** opcjonalne rozszerzenie do synchronizacji wyników, archiwalnej analizy i centralnego rejestru. Nie znajduje się na krytycznej ścieżce detekcji. Na dziś tylko endpoint health i infrastruktura lokalna.
+**API:** opcjonalne rozszerzenie do synchronizacji wyników, archiwalnej analizy i centralnego rejestru. Nie znajduje się na krytycznej ścieżce detekcji. REST v1, health i readiness, PostgreSQL v1 oraz trwałe pliki zdjęć.
 
 ## Decyzje startowe
 
@@ -27,14 +27,17 @@ flowchart TD
 - Python 3.11, oddzielne projekty instalowalne i środowiska, bez Nx oraz kolejki zadań na tym etapie.
 - Lokalna baza telefonu: SQLite. PostgreSQL wyłącznie jako opcjonalna baza backendu.
 - Wybór ONNX Runtime Mobile albo LiteRT po benchmarku na rzeczywistym smartfonie. YOLO jest kandydatem, nie wytrenowanym modelem ani ostatecznie wybraną licencją.
-- Przed finalnym wyborem camera pipeline: test rozdzielczości, czasu inferencji, przepływu klatek i temperatury; wymagane >=10 analizowanych klatek/s oraz 30 min pracy offline według karty projektu.
+- Przed finalnym wyborem camera pipeline: test rozdzielczości, czasu inferencji, przepływu klatek i temperatury; cel karty projektu to >=10 analizowanych klatek/s i 30 min pracy offline; obecny okresowy pipeline nie ma potwierdzonych takich wyników.
 - Rejestr obserwacji używa czasu klatki i zsynchronizowanej próbki GPS. Współrzędne są pozycją telefonu; dokumentujemy dokładność i brak sygnału.
-- Backend można rozbudować o idempotentne przesyłanie zdarzeń i wycinków znaków po powrocie sieci. Żadna synchronizacja nie jest jeszcze implementowana.
+- Backend można rozbudować o idempotentne przesyłanie zdarzeń i wycinków znaków po powrocie sieci. Zaimplementowano jednokierunkową kolejkę Mobile → Backend w SQLite v3, idempotencję, rewizje, retry i upload zdjęć. DEMO pozostaje lokalne.
 
-## Kolejność rozwoju
+## Historyczna kolejność rozwoju
 
 1. Prototyp analizy MP4 i dane testowe.
 2. Eksport modelu, wczesny benchmark na fizycznym Androidzie.
 3. Kamera, lokalna inferencja, GPS, deduplikacja i SQLite.
 4. Weryfikacja, eksport CSV i testy offline.
 5. Opcjonalne API synchronizacji i centralna ewidencja, po uzgodnieniu zakresu.
+
+## Wydanie
+Schemat punktów offline wykorzystuje współrzędne obserwacji i SVG, nie podkład drogowy. Brak modelu nie blokuje DEMO. Status testów i ograniczenia: [walidacja](validation-report.md), [ograniczenia](known-limitations.md).

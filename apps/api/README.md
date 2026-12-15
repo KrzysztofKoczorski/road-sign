@@ -40,3 +40,6 @@ Model dostępu MVP: **jeden zaufany zespół, wspólny token**. Installation ID 
 Starsza rewizja lub inna treść pod identyczną rewizją daje 409. Sukces po zatwierdzeniu transakcji. Zdjęcie ma własne potwierdzenie rewizji, dane i pliki nie są automatycznie usuwane po błędzie. Nieusunięte pliki po awarii procesu/niejednoznacznym wyniku zapisu wymagają okresowego ręcznego sprzątania z weryfikacją referencji w DB. Nie ma globalnego endpointu usuwającego dane.
 
 Zobacz [kontrakt](../../packages/contracts/README.md) i [synchronizację mobilną](../mobile/docs/SYNCHRONIZATION.md).
+
+## Weryfikacja wydania
+CI etapu 5 potwierdził testy API i PostgreSQL; pełna synchronizacja Mobile → Backend i natywny upload zdjęć na Androidzie nadal wymagają testu na urządzeniu. Kontrakt v1 pozostaje bez zmian.
