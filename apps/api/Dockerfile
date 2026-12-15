@@ -5,8 +5,9 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY src ./src
-RUN pip install --no-cache-dir . && useradd --create-home appuser
+RUN pip install --no-cache-dir . && useradd --create-home appuser \
+    && mkdir -p /app/images && chown appuser:appuser /app/images
 USER appuser
 
 EXPOSE 8000
-CMD ["uvicorn", "roadsign_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "python -m roadsign_api.database && exec uvicorn roadsign_api.main:app --host 0.0.0.0 --port 8000"]
