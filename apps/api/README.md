@@ -26,7 +26,7 @@ uvicorn roadsign_api.main:app --reload
 python -m pytest
 ```
 
-Ustaw TEST_DATABASE_URL na **oddzielną, testową bazę PostgreSQL**, aby włączyć testy integracyjne (bez tej zmiennej są pomijane). CI używa osobnego kontenera PostgreSQL. Testy tworzą fikcyjne rekordy z unikalną instalacją; nie uruchamiaj ich na bazie produkcyjnej.
+Ustaw TEST_DATABASE_URL na **oddzielną, testową bazę PostgreSQL**, aby włączyć testy integracyjne (bez tej zmiennej są pomijane). CI używa osobnego kontenera PostgreSQL, a dodatkowy smoke test uruchamia pełny Docker Compose i weryfikuje prawdziwe HTTP, idempotencję, SQL, zapis zdjęcia oraz restart API. Sprzątanie wolumenów dotyczy wyłącznie izolowanego runnera CI. Testy tworzą fikcyjne rekordy z unikalną instalacją; nie uruchamiaj ich na bazie produkcyjnej.
 
 ## Kontrakt i bezpieczeństwo
 
