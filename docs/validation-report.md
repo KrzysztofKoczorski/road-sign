@@ -26,3 +26,8 @@ Zmiany etapu 6 przygotowane przez GitHub API. Lokalne środowisko nie ma połąc
 - [ ] Zarejestrować rzeczywiste wyniki, ograniczenia i licencje modelu/datasetu.
 
 Wniosek: brak podstaw do ogłoszenia pełnej gotowości produktu przed odbiorem.
+
+## Próby CI etapu 6
+- [Pierwszy przebieg](https://github.com/KrzysztofKoczorski/road-sign/actions/runs/49564758541): TypeScript, Python i Compose OK, test mapy wykrył precyzję granicy widoku. Poprawiono ograniczenie współrzędnych do viewportu.
+- [Przebieg po poprawce mapy i imporcie modelu](https://github.com/KrzysztofKoczorski/road-sign/actions/runs/49565357325): CI success.
+- [Pierwsza próba APK](https://github.com/KrzysztofKoczorski/road-sign/actions/runs/49565679179): setup-android próbował zainstalować wycofany pakiet SDK `tools`. Workflow zmieniono na preinstalowany sdkmanager i jawne platform-tools/platformę/build-tools. Nie powstał APK w tej próbie.
