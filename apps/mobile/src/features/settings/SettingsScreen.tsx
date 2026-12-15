@@ -27,9 +27,9 @@ export default function SettingsScreen(){
       <Text>{apiUrl||'Nie skonfigurowano API'}</Text>
       <StatusIndicator label={labels[status]} tone={status==='available'?'success':status==='unavailable'?'warning':'neutral'}/>
       <Text style={{color:colors.muted}}>Gotowość API i PostgreSQL (/ready). Dane pozostają dostępne lokalnie. Wysyłane są tylko zakończone lub anulowane sesje LIVE, lokalizacje i zdjęcia.</Text>
-      <TextInput label="Token dostępu (opcjonalny lokalnie)" value={sync.token} onChangeText={sync.setToken} secureTextEntry autoCapitalize="none" disabled={sync.running}/>
+      <TextInput label="Token dostępu (tylko na czas sesji aplikacji)" value={sync.token} onChangeText={sync.setToken} secureTextEntry autoCapitalize="none" disabled={sync.running}/>
       <Text>Automatyczna synchronizacja (świadoma zgoda na przesłanie danych)</Text>
-      <Switch value={sync.automatic} disabled={!apiUrl||sync.running} onValueChange={v=>void sync.toggleAutomatic(v)}/>
+      <Switch value={sync.automatic} disabled={!apiUrl||(!sync.automatic&&sync.running)} onValueChange={v=>void sync.toggleAutomatic(v)}/>
       <Text>Oczekujące: {sync.jobs.filter(j=>j.status==='pending'||j.status==='syncing').length} · Nieudane: {sync.jobs.filter(j=>j.status==='failed').length}</Text>
       <Text>Sesje: {sync.jobs.filter(j=>j.kind==='session'&&j.status==='synced').length} · Obserwacje: {sync.jobs.filter(j=>j.kind==='observation'&&j.status==='synced').length}</Text>
       <Text>Oczekujące zdjęcia: {sync.jobs.filter(j=>j.kind==='image'&&j.photo_reference&&j.status!=='synced').length}</Text>

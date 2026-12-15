@@ -41,7 +41,7 @@ async function send(job: SyncJob,installation: string,token: string) {
   form.append('image',{uri:file.uri,name:job.photo_reference,type:mime} as unknown as Blob);
   await syncRequest(imagePath,job.entity_id,job.revision,token,{method:'PUT',body:form,timeoutMs:60000});
 }
-export async function synchronize(task: DbTask,token: string,sessionId?:string,keepGoing:()=>boolean=()=>true) {
+export async function synchronize(task: DbTask,token: string,sessionId?:string,keepGoing:()=>boolean=()=>true,onProgress:()=>Promise<void>=async()=>{}) {
   const installation=await bindTarget(task);
   const ready=await request('/ready') as {status?:string;database?:string};
   if(ready?.status!=='ready'||ready.database!=='available')throw new Error('Backend nie jest gotowy do zapisu.');
@@ -49,6 +49,7 @@ export async function synchronize(task: DbTask,token: string,sessionId?:string,k
     const job=await task(db=>claimJob(db,sessionId));
     if(!job)break;
     try{
+      await onProgress();
       await send(job,installation,token);
       await task(db=>completeJob(db,job));
     }catch(error){
@@ -57,5 +58,6 @@ export async function synchronize(task: DbTask,token: string,sessionId?:string,k
       // Network and authorization failures affect the entire pass.
       if(error instanceof ApiError&&(delay!==undefined||error.status===401||error.status===403))throw error;
     }
+    await onProgress();
   }
 }

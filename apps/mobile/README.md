@@ -38,9 +38,9 @@ Domyślnie pozostaw `EXPO_PUBLIC_API_URL` puste. Aby sprawdzić backend, w katal
 | Telefon przez USB | http://127.0.0.1:8000 |
 | Telefon przez Wi-Fi | http://ADRES_IP_KOMPUTERA:8000 (tylko development) |
 
-Dla USB uruchom na komputerze `adb reverse tcp:8000 tcp:8000`. Dla Wi-Fi użyj zaufanej sieci lokalnej i świadomie zmień w lokalnej kopii compose.yaml mapowanie portu **tylko API** z `127.0.0.1:8000:8000` na `<IP_LAN_HOSTA>:8000:8000`, z ograniczeniem zapory do zaufanych urządzeń. Następnie odtwórz usługę API poleceniem `docker compose up -d api`. Nie udostępniaj portu PostgreSQL. Po testach przywróć ustawienia lokalne. Nie commituj tej zmiany.
+Dla USB uruchom na komputerze `adb reverse tcp:8000 tcp:8000`. Dla Wi-Fi użyj zaufanej sieci lokalnej i ustaw API_BIND_ADDRESS na adres LAN komputera, z ograniczeniem zapory do zaufanych urządzeń. Następnie odtwórz usługę API poleceniem `docker compose up -d api`. Nie udostępniaj portu PostgreSQL. Po testach przywróć ustawienia lokalne. Nie commituj tej zmiany.
 
-Po zmianie .env zrestartuj Metro. W Ustawieniach sprawdź status endpointu /health. Aplikacja ma timeout 4 s i nie blokuje nawigacji. HTTP jest dopuszczane przez klienta wyłącznie w trybie deweloperskim; jeśli debugowy Android blokuje cleartext, sprawdź manifest debug i użyj HTTPS lub konfiguracji ograniczonej do wariantu debug. Nie włączaj cleartext w głównym manifeście ani w release. W preview/production stosuj HTTPS. EXPO_PUBLIC_* jest publiczne — bez sekretów.
+Po zmianie .env zrestartuj Metro. W Ustawieniach sprawdź status endpointu /ready (API i baza). Aplikacja ma timeout 4 s i nie blokuje nawigacji. HTTP jest dopuszczane przez klienta wyłącznie w trybie deweloperskim; jeśli debugowy Android blokuje cleartext, sprawdź manifest debug i użyj HTTPS lub konfiguracji ograniczonej do wariantu debug. Nie włączaj cleartext w głównym manifeście ani w release. W preview/production stosuj HTTPS. EXPO_PUBLIC_* jest publiczne — bez sekretów.
 
 ## Samodzielny APK
 
@@ -55,7 +55,7 @@ Profile EAS są w eas.json. Jeżeli zespół zdecyduje się na EAS, skonfiguruj 
 - `src/services/api`, `src/hooks` — opcjonalny health check.
 - `assets/images` — ikona oraz splash.
 
-Kamera, GPS i kandydat pipeline ONNX są w etapie 4; rzeczywista detekcja wymaga modelu. Synchronizacja należy do etapu 5. Sesje i obserwacje są zapisywane lokalnie w SQLite. Natywne katalogi android/ios są generowane i nie są wersjonowane.
+Kamera, GPS i kandydat pipeline ONNX są w etapie 4; rzeczywista detekcja wymaga modelu. Synchronizacja v1 jest implementowana w etapie 5; patrz [instrukcja](docs/SYNCHRONIZATION.md). Sesje i obserwacje są zapisywane lokalnie w SQLite. Natywne katalogi android/ios są generowane i nie są wersjonowane.
 
 Dokumentacja Expo: https://docs.expo.dev/router/installation/ · https://docs.expo.dev/develop/development-builds/introduction/ · https://docs.expo.dev/build/eas-json/
 
@@ -81,8 +81,12 @@ CSV: rejestr (wszystkie lub filtrowane), szczegóły przejazdu i ustawienia. UTF
 
 Testy Node obejmują rzeczywisty schemat i operacje SQL przez node:sqlite, lecz nie testują natywnego mostka Expo. Weryfikacja wymaga uruchomienia npm ci, typecheck, npm test, expo:check, expo:config i android:bundle oraz smoke testu na Androidzie: restart, odzyskanie sesji, edycja, galeria, CSV i reset. Kamera, GPS i rzeczywista inferencja pozostają poza zakresem.
 
-## Etap 4 — kamera i GPS (w toku)
+## Etap 4 — kamera i GPS (zmergowany, model do weryfikacji)
 
 Tryb LIVE ma rzeczywisty podgląd kamery i lokalizację na pierwszym planie, bez sztucznych obserwacji. Wymaga przebudowania development builda (`npm install`, `npm run android`). Pozostałe historyczne sekcje dokumentują poprzednie etapy. Model i inferencja nadal wymagają dostarczenia i weryfikacji. Patrz [integracja AI](docs/EDGE_AI.md).
 
 Dodano kandydat ONNX i schemat v2. Szczegóły kontraktu i instalacji modelu w docs/EDGE_AI.md. Nie zweryfikowano modelu ani natywnego runtime'u na Androidzie.
+
+## Etap 5 — synchronizacja
+
+Zobacz [synchronizację](docs/SYNCHRONIZATION.md) i [instrukcję API](../api/README.md). Schemat SQLite v3, trwała kolejka, statusy i retry. Przed uruchomieniem Compose ustaw SYNC_TOKEN i wprowadź go ręcznie w Ustawieniach. Automatyczna wysyłka wymaga zgody, DEMO nie jest synchronizowane. Natywne testy na urządzeniu pozostają wymagane.

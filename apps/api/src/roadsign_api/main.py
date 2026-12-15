@@ -8,7 +8,7 @@ from typing import Annotated
 
 import psycopg
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse, Response
 from PIL import Image, UnidentifiedImageError
 from psycopg.types.json import Jsonb
 
@@ -240,9 +240,13 @@ def delete_image(installation_id: uuid.UUID, id: Identifier, revision: Annotated
 def get_image(installation_id: uuid.UUID, id: Identifier):
     with connect() as db:
         row = db.execute(
-            "SELECT filename,mime FROM observation_images WHERE installation_id=%s AND observation_id=%s",
+            "SELECT filename,mime FROM observation_images WHERE installation_id=%s AND observation_id=%s FOR SHARE",
             (installation_id, id),
         ).fetchone()
-    if not row or not row["filename"] or not (image_dir() / row["filename"]).is_file():
-        raise HTTPException(404, "Image not found")
-    return FileResponse(image_dir() / row["filename"], media_type=row["mime"])
+        if not row or not row["filename"]:
+            raise HTTPException(404, "Image not found")
+        try:
+            data = (image_dir() / row["filename"]).read_bytes()
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Image not found") from exc
+    return Response(content=data, media_type=row["mime"])

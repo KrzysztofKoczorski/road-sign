@@ -11,11 +11,13 @@ CREATE TABLE IF NOT EXISTS installations (
 CREATE TABLE IF NOT EXISTS driving_sessions (
     installation_id UUID NOT NULL REFERENCES installations(id),
     id TEXT NOT NULL, revision BIGINT NOT NULL CHECK (revision > 0),
-    payload JSONB NOT NULL, PRIMARY KEY (installation_id, id)
+    payload JSONB NOT NULL CHECK (payload->>'mode' IN ('demo','live')),
+    PRIMARY KEY (installation_id, id)
 );
 CREATE TABLE IF NOT EXISTS traffic_sign_observations (
     installation_id UUID NOT NULL, id TEXT NOT NULL, session_id TEXT NOT NULL,
-    revision BIGINT NOT NULL CHECK (revision > 0), payload JSONB NOT NULL,
+    revision BIGINT NOT NULL CHECK (revision > 0),
+    payload JSONB NOT NULL CHECK ((payload->>'confidence')::numeric BETWEEN 0 AND 1),
     PRIMARY KEY (installation_id, id),
     FOREIGN KEY (installation_id, session_id)
         REFERENCES driving_sessions(installation_id, id)
